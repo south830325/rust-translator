@@ -118,13 +118,7 @@ function render() {
     label.addEventListener("dblclick", (e) => { e.stopPropagation(); rename(r, label, i); });
     el.appendChild(label);
 
-    const close = document.createElement("button");
-    close.className = "close";
-    close.title = "刪除這個區域";
-    close.textContent = "✕";
-    close.addEventListener("pointerdown", (e) => e.stopPropagation());
-    close.addEventListener("click", () => removeRegion(r.id));
-    el.appendChild(close);
+    // 沒有關閉按鈕：選取區域後按 Delete（或 Backspace）刪除
 
     for (const dir of ["nw", "n", "ne", "e", "se", "s", "sw", "w"]) {
       const h = document.createElement("div");
