@@ -1,0 +1,152 @@
+# 🦀 Rust Translator
+
+用 **Rust + Tauri 2** 寫的桌面翻譯軟件模板。介面用原生 HTML/CSS/JS（不需要 Node.js），翻譯邏輯全部在 Rust 端。
+
+## 專案結構
+
+```
+rust-translator/
+├── src/                      # 前端介面
+│   ├── index.html / styles.css / main.js        # 主視窗（翻譯）
+│   ├── overlay.html / overlay.css / overlay.js  # 工作區域遮罩視窗
+│   └── dock.html / dock.css / dock.js           # 右側懸浮 Dock 控制台
+└── src-tauri/                # Rust 後端
+    ├── Cargo.toml
+    ├── tauri.conf.json       # 視窗大小、App 名稱、打包設定
+    ├── capabilities/         # 權限設定
+    └── src/
+        ├── main.rs
+        ├── lib.rs            # #[tauri::command] translate / list_engines
+        ├── overlay.rs        # 遮罩視窗：顯示、隱藏、點擊穿透
+        ├── dock.rs           # 右側 Dock：擺放位置、滑鼠偵測（透明區域點擊穿透）
+        ├── ocr.rs            # 區域擷取 + 文字辨識（Windows 內建 OCR / Tesseract）
+        └── translator/
+            ├── mod.rs           # Translator trait、引擎清單 registry()
+            ├── google_free.rs   # Google 翻譯（免費、非官方介面）
+            ├── google_cloud.rs  # Google Cloud Translation（官方，需金鑰）
+            ├── deepl.rs         # DeepL（需金鑰）
+            ├── microsoft.rs     # Microsoft / Azure Translator（需金鑰）
+            ├── openai.rs        # AI 翻譯：OpenAI / DeepSeek / Ollama 等相容 API
+            ├── libre.rs         # LibreTranslate（開源、可自架）
+            └── mymemory.rs      # MyMemory（免費）
+```
+
+## 開始使用
+
+1. 安裝 Rust：https://rustup.rs
+2. 安裝系統依賴（只有 Linux 需要；Windows/macOS 通常已內建）：
+   ```bash
+   # Ubuntu / Debian
+   sudo apt install libwebkit2gtk-4.1-dev build-essential libssl-dev \
+     libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+   ```
+   Windows 需要 WebView2（Windows 10/11 已內建）及 Visual Studio C++ Build Tools。
+3. 安裝 Tauri CLI：
+   ```bash
+   cargo install tauri-cli --version "^2" --locked
+   ```
+4. 開發模式執行：
+   ```bash
+   cd src-tauri
+   cargo tauri dev
+   ```
+5. 打包成安裝檔（.msi / .dmg / .deb / .AppImage）：
+   ```bash
+   cargo tauri build
+   ```
+
+## 右側懸浮 Dock 控制台
+
+程式啟動後，螢幕右側會出現一排懸浮圖示（永遠在最上層）：
+
+| 圖示 | 功能 |
+|---|---|
+| 文A（藍） | 打開翻譯主視窗 |
+| ⊞（橘） | 編輯工作區域；左上角紅色數字＝目前區域數 |
+| 🔒（綠） | 鎖定顯示（滑鼠可穿透遮罩） |
+| 👁（紫） | 顯示／隱藏遮罩 |
+| ↻（粉） | 全部刷新（重新辨識翻譯所有區域） |
+| ⚙（灰） | Dock 設定 |
+| ⏻（黑） | 結束程式（按兩次確認） |
+
+- 滑鼠移到 Dock 上，圖示會依距離放大（彈簧動畫），左側顯示名稱
+- 右側青色指示條＝該功能啟用中
+- ⚙ 設定卡片：**毛玻璃透明度**、**懸停放大強度**（1.00x–2.00x）、**自動隱藏**（滑鼠離開後收合，只留右緣一條光條；滑鼠移到螢幕最右側就會展開）
+- Dock 視窗透明的部分不會擋住滑鼠：Rust 背景執行緒每 33ms 檢查滑鼠位置，只有在 Dock 上時才接收點擊
+- 關閉主視窗只會隱藏它，程式繼續在 Dock 執行；要結束請按 Dock 最下面的 ⏻
+- Dock 也開了 content protection，不會被工作區域的文字辨識擷取到
+
+> 「毛玻璃」目前是半透明底色。網頁的 backdrop-filter 只能模糊視窗內的內容，模糊不到後面的桌面；要真正模糊桌面需要用系統的 Acrylic（Windows）／Vibrancy（macOS）效果。
+
+## 工作區域遮罩
+
+主視窗下方的「工作區域」列控制一個全螢幕、透明、永遠在最上層的遮罩視窗：
+
+- **編輯區域**：畫面變暗，用滑鼠拖曳拉出區域，最多 20 個
+  - 拖曳區域本體＝移動；拖曳 8 個白色把手＝縮放；右上角 ✕＝刪除
+  - 雙擊標籤可改名；選取後按 Delete 刪除，方向鍵微調（Shift 一次 10px）
+  - 工具列可設定 **顏色** 和 **透明度**：有選取區域時改那個區域，沒選取時設定新區域的預設值；「套用到全部」一次套用到所有區域
+- **完成 / Esc / 鎖定顯示**：遮罩留在畫面上，但滑鼠會「穿透」，可以正常操作底下的程式
+- **隱藏**：收起遮罩，區域會保留，下次打開還在
+
+### 自動辨識並翻譯
+
+選取一個區域後，工具列下方會出現該區域的設定：
+
+| 設定 | 說明 |
+|---|---|
+| 自動翻譯 | 關閉／手動／每 0.5、1、2、3、5、10、30 秒／每 1 分鐘，**每個區域各自設定** |
+| 辨識語言 | 預設跟隨主視窗的來源語言；不同區域可以設不同語言（例如一個日文、一個英文） |
+| 字級 | 譯文的字體大小 |
+| 顯示原文 | 譯文上方同時顯示辨識到的原文 |
+| 立即刷新 | 馬上重新辨識並翻譯這個區域 |
+
+運作方式：到了刷新時間 → 擷取該區域的螢幕畫面 → OCR 辨識文字 → 用主視窗選的翻譯引擎翻成目標語言 → 譯文顯示在區域內。
+
+- **文字沒變就不重新翻譯**，避免浪費翻譯 API 額度
+- 多個區域會排隊一個一個處理，不會同時搶 CPU
+- 遮罩隱藏時暫停刷新
+- 標籤上的小圓點：灰＝未啟用、綠＝自動中、黃閃＝辨識中、紅＝錯誤
+- 主視窗的「全部刷新」可以在鎖定模式下手動刷新所有區域
+
+**文字辨識引擎**（主視窗「文字辨識」選單）：
+
+- **Windows 內建 OCR**（Windows 10/11 預設）：免費、離線。要辨識哪種語言，就要在「設定 → 時間與語言 → 語言」安裝該語言（含「光學字元辨識」功能）。例如辨識日文遊戲要安裝日文。
+- **Tesseract**（所有平台）：需另外安裝。Windows 可用 UB Mannheim 的安裝包（預設裝在 `C:\Program Files\Tesseract-OCR`，程式會自動找到），並勾選需要的語言資料（chi_tra、jpn…）。
+
+**遮罩不會被擷取到**：遮罩視窗開啟了 content protection。在 Windows 10 2004 以後，螢幕擷取會直接略過遮罩，所以遮罩和譯文不會干擾辨識。副作用是：你用截圖工具或錄影時也看不到遮罩。其他平台（macOS、Linux）會在擷取瞬間短暫隱藏遮罩內容，可能會有輕微閃爍。
+
+區域資料存在本機（localStorage 的 `workAreas`），座標是相對於遮罩所在螢幕的 CSS 像素。上限 20 個在 `overlay.js` 的 `MAX` 常數修改。
+
+> 平台說明：透明視窗在 Windows 10/11 和 macOS 可用（macOS 已在設定中開啟 `macOSPrivateApi`）；Linux 需要有視窗合成器（一般桌面環境都有）。
+
+## 支援的翻譯引擎
+
+| 引擎 | 需要設定 | 說明 |
+|---|---|---|
+| Google 翻譯（免費） | 無 | 非官方介面，免金鑰，但沒有服務保證，量大可能被限流 |
+| Google Cloud Translation | API Key | Google 官方付費 API，每月有免費額度 |
+| DeepL | API Key | 免費版 key 結尾為 `:fx` |
+| Microsoft Translator | API Key、區域 | Azure Translator，每月有免費額度 |
+| AI 翻譯（OpenAI 相容） | API 網址、Key、模型 | OpenAI、DeepSeek、通義千問、本機 Ollama 等 |
+| LibreTranslate | 伺服器網址 | 開源，可自架 |
+| MyMemory | 無 | 免費，每日有字數上限 |
+
+使用者在右上角下拉選單切換引擎，按 ⚙ 填寫設定。每個引擎的設定分開儲存在本機。
+
+## 新增翻譯引擎
+
+1. 在 `src-tauri/src/translator/` 新增檔案，實作 `Translator` trait（`name()` 和 `translate()`）
+2. 在 `translator/mod.rs` 加上 `pub mod xxx;`
+3. 在 `registry()` 加一筆 `EngineInfo`（顯示名稱、說明、需要哪些設定欄位）
+4. 在 `build()` 的 match 加一個分支
+
+介面上的下拉選單和設定欄位會自動從 Rust 端產生，不需要改 HTML 或 JS。
+
+## 可以繼續做的功能
+
+- 全域快捷鍵：選取文字後按快捷鍵翻譯（`tauri-plugin-global-shortcut`）
+- 系統匣常駐、開機自動啟動
+- 翻譯歷史紀錄（用 `rusqlite` 存在本機）
+- 接 OpenAI / Claude 等 LLM 做更自然的翻譯
+- API Key 改存到系統鑰匙圈（`keyring` crate），比 localStorage 安全

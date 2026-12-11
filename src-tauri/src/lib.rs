@@ -1,0 +1,75 @@
+mod dock;
+mod ocr;
+mod overlay;
+mod translator;
+
+use serde::Deserialize;
+use translator::{EngineConfig, EngineInfo, TranslateResult};
+
+/// 前端傳進來的翻譯請求
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TranslateRequest {
+    text: String,
+    source: String, // "auto" 或語言代碼，如 "en"
+    target: String, // 例如 "zh-TW"
+    engine: String, // 引擎 id，見 translator::registry()
+    #[serde(default)]
+    config: EngineConfig,
+}
+
+/// 列出所有可用的翻譯引擎與其設定欄位，前端據此產生下拉選單
+#[tauri::command]
+fn list_engines() -> Vec<EngineInfo> {
+    translator::registry()
+}
+
+/// 執行翻譯：invoke("translate", { req: {...} })
+#[tauri::command]
+async fn translate(req: TranslateRequest) -> Result<TranslateResult, String> {
+    let text = req.text.trim();
+    if text.is_empty() {
+        return Err("請輸入要翻譯的文字".into());
+    }
+    if req.source != "auto" && req.source == req.target {
+        return Err("來源語言和目標語言相同".into());
+    }
+
+    let engine = translator::build(&req.engine, req.config).map_err(|e| e.to_string())?;
+    engine
+        .translate(text, &req.source, &req.target)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![
+            list_engines,
+            translate,
+            overlay::overlay_show,
+            overlay::overlay_hide,
+            ocr::ocr_region,
+            ocr::list_ocr_engines,
+            ocr::capture_excludes_overlay,
+            dock::dock_set_hit_rects,
+            dock::main_show,
+            dock::app_exit
+        ])
+        .setup(|app| {
+            dock::init(app.handle())?;
+            Ok(())
+        })
+        // 關閉主視窗時只是隱藏：程式繼續在右側 Dock 執行，從 Dock 的「結束」離開
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

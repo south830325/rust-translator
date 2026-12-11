@@ -1,0 +1,189 @@
+// withGlobalTauri: true 讓我們不用打包工具就能用 window.__TAURI__
+const { invoke } = window.__TAURI__.core;
+
+const $ = (id) => document.getElementById(id);
+const input = $("input");
+const output = $("output");
+const source = $("source");
+const target = $("target");
+const engineSel = $("engine");
+const settings = $("settings");
+const settingsBtn = $("settingsBtn");
+const fieldsBox = $("fields");
+const status = $("status");
+const btn = $("translate");
+
+let engines = []; // 由 Rust 的 list_engines 提供
+
+// ---------- 設定存取（每個引擎各自一份設定，只存在本機）----------
+const store = JSON.parse(localStorage.getItem("settings") || "{}");
+store.configs ??= {};
+
+function save() {
+  store.engine = engineSel.value;
+  store.source = source.value;
+  store.target = target.value;
+  store.ocrEngine = $("ocrEngine").value || store.ocrEngine;
+  localStorage.setItem("settings", JSON.stringify(store));
+}
+
+function currentEngine() {
+  return engines.find((e) => e.id === engineSel.value);
+}
+
+function configOf(id) {
+  return (store.configs[id] ??= {});
+}
+
+// ---------- 依引擎產生設定欄位 ----------
+function renderSettings() {
+  const eng = currentEngine();
+  if (!eng) return;
+  $("engineNote").textContent = eng.note;
+  fieldsBox.innerHTML = "";
+
+  if (eng.fields.length === 0) {
+    fieldsBox.innerHTML = `<div class="no-fields">這個引擎不需要任何設定，可以直接使用。</div>`;
+    return;
+  }
+
+  const cfg = configOf(eng.id);
+  for (const f of eng.fields) {
+    const label = document.createElement("label");
+    label.innerHTML = `<span>${f.label}${f.required ? ' <span class="req">*</span>' : ""}</span>`;
+    const inp = document.createElement("input");
+    inp.type = f.secret ? "password" : "text";
+    inp.placeholder = f.placeholder;
+    inp.value = cfg[f.key] ?? "";
+    inp.autocomplete = "off";
+    inp.spellcheck = false;
+    inp.addEventListener("input", () => {
+      cfg[f.key] = inp.value;
+      save();
+    });
+    label.appendChild(inp);
+    fieldsBox.appendChild(label);
+  }
+}
+
+function missingRequired() {
+  const eng = currentEngine();
+  const cfg = configOf(eng.id);
+  return eng.fields.filter((f) => f.required && !(cfg[f.key] ?? "").trim());
+}
+
+function toggleSettings(show = settings.hidden) {
+  settings.hidden = !show;
+  settingsBtn.classList.toggle("active", show);
+}
+
+// ---------- 翻譯 ----------
+function setStatus(msg, isError = false) {
+  status.textContent = msg;
+  status.classList.toggle("error", isError);
+}
+
+async function doTranslate() {
+  if (!input.value.trim()) return;
+
+  const missing = missingRequired();
+  if (missing.length) {
+    toggleSettings(true);
+    setStatus(`請先填寫：${missing.map((f) => f.label).join("、")}`, true);
+    return;
+  }
+
+  btn.disabled = true;
+  setStatus("翻譯中…");
+  try {
+    // 呼叫 Rust 端的 #[tauri::command] fn translate
+    const res = await invoke("translate", {
+      req: {
+        text: input.value,
+        source: source.value,
+        target: target.value,
+        engine: engineSel.value,
+        config: configOf(engineSel.value),
+      },
+    });
+    output.value = res.text;
+    const detected = res.detectedSource ? `（偵測：${res.detectedSource}）` : "";
+    setStatus(`完成 · ${res.engine}${detected}`);
+  } catch (err) {
+    setStatus(String(err), true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ---------- 事件 ----------
+engineSel.addEventListener("change", () => {
+  save();
+  renderSettings();
+  // 切到需要金鑰但還沒填的引擎時，自動打開設定
+  toggleSettings(missingRequired().length > 0 || !settings.hidden);
+  setStatus("就緒");
+});
+settingsBtn.addEventListener("click", () => toggleSettings());
+source.addEventListener("change", save);
+target.addEventListener("change", save);
+btn.addEventListener("click", doTranslate);
+input.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) doTranslate();
+});
+
+$("swap").addEventListener("click", () => {
+  if (source.value === "auto") return;
+  [source.value, target.value] = [target.value, source.value];
+  [input.value, output.value] = [output.value, input.value];
+  save();
+});
+
+$("copy").addEventListener("click", async () => {
+  await navigator.clipboard.writeText(output.value);
+  setStatus("已複製到剪貼簿");
+});
+
+// ---------- 工作區域遮罩 ----------
+const MODE_TEXT = { edit: "編輯中", locked: "已鎖定（滑鼠可穿透）", hidden: "隱藏" };
+
+function showCount(n) {
+  $("wbCount").textContent = `${n} / 20`;
+}
+function showMode(mode) {
+  const pill = $("wbMode");
+  pill.textContent = MODE_TEXT[mode] ?? mode;
+  pill.className = "pill " + mode;
+}
+
+// 兩個視窗同源，可直接讀遮罩存的資料
+showCount((JSON.parse(localStorage.getItem("workAreas") || "{}").regions ?? []).length);
+
+const { listen } = window.__TAURI__.event;
+listen("regions-changed", (e) => showCount(e.payload.count));
+listen("overlay-mode", (e) => showMode(e.payload));
+
+const overlayCall = (cmd, args) =>
+  invoke(cmd, args).catch((err) => setStatus(String(err), true));
+$("wbEdit").addEventListener("click", () => overlayCall("overlay_show", { edit: true }));
+$("wbLock").addEventListener("click", () => overlayCall("overlay_show", { edit: false }));
+$("wbHide").addEventListener("click", () => overlayCall("overlay_hide"));
+$("wbRefresh").addEventListener("click", () => window.__TAURI__.event.emit("ocr-refresh-all"));
+$("ocrEngine").addEventListener("change", save);
+
+// ---------- 啟動 ----------
+(async function init() {
+  engines = await invoke("list_engines");
+  engineSel.innerHTML = engines
+    .map((e) => `<option value="${e.id}">${e.name}</option>`)
+    .join("");
+  engineSel.value = engines.some((e) => e.id === store.engine) ? store.engine : engines[0].id;
+  if (store.source) source.value = store.source;
+  if (store.target) target.value = store.target;
+  renderSettings();
+
+  const ocrEngines = await invoke("list_ocr_engines");
+  $("ocrEngine").innerHTML = ocrEngines.map((e) => `<option value="${e.id}">${e.name}</option>`).join("");
+  $("ocrEngine").value = ocrEngines.some((e) => e.id === store.ocrEngine) ? store.ocrEngine : ocrEngines[0].id;
+  save();
+})();

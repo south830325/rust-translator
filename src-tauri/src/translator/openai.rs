@@ -1,0 +1,113 @@
+//! AI 翻譯：任何 OpenAI 相容的 Chat Completions API
+//! 例如 OpenAI、DeepSeek、通義千問（DashScope 相容模式）、本機 Ollama / LM Studio
+
+use super::{api_error, http, EngineConfig, TranslateError, TranslateResult, Translator};
+use async_trait::async_trait;
+use serde::Deserialize;
+use serde_json::json;
+
+pub struct OpenAi {
+    base_url: String,
+    api_key: Option<String>,
+    model: String,
+}
+
+impl OpenAi {
+    pub fn new(cfg: EngineConfig) -> Result<Self, TranslateError> {
+        let base_url = EngineConfig::get(&cfg.base_url)
+            .unwrap_or("https://api.openai.com/v1")
+            .trim_end_matches('/')
+            .to_string();
+        let model = EngineConfig::get(&cfg.model)
+            .ok_or_else(|| TranslateError::Config("請填入模型名稱".into()))?
+            .to_string();
+        let api_key = EngineConfig::get(&cfg.api_key).map(String::from);
+        Ok(Self { base_url, api_key, model })
+    }
+}
+
+/// 給模型看的語言名稱
+fn lang_name(code: &str) -> &str {
+    match code {
+        "en" => "English",
+        "zh-TW" => "Traditional Chinese (Taiwan)",
+        "zh-CN" => "Simplified Chinese",
+        "ja" => "Japanese",
+        "ko" => "Korean",
+        "fr" => "French",
+        "de" => "German",
+        "es" => "Spanish",
+        other => other,
+    }
+}
+
+#[derive(Deserialize)]
+struct Resp {
+    choices: Vec<Choice>,
+}
+#[derive(Deserialize)]
+struct Choice {
+    message: Msg,
+}
+#[derive(Deserialize)]
+struct Msg {
+    content: String,
+}
+
+#[async_trait]
+impl Translator for OpenAi {
+    fn name(&self) -> &'static str {
+        "AI 翻譯"
+    }
+
+    async fn translate(
+        &self,
+        text: &str,
+        source: &str,
+        target: &str,
+    ) -> Result<TranslateResult, TranslateError> {
+        let from = if source == "auto" {
+            "the source language (detect it automatically)".to_string()
+        } else {
+            lang_name(source).to_string()
+        };
+        let system = format!(
+            "You are a professional translator. Translate the user's text from {from} into {}. \
+             Keep the original meaning, tone and formatting. \
+             Output ONLY the translation, with no explanations or quotes.",
+            lang_name(target)
+        );
+
+        let mut req = http()
+            .post(format!("{}/chat/completions", self.base_url))
+            .json(&json!({
+                "model": self.model,
+                "temperature": 0.2,
+                "messages": [
+                    { "role": "system", "content": system },
+                    { "role": "user", "content": text }
+                ]
+            }));
+        if let Some(key) = &self.api_key {
+            req = req.bearer_auth(key);
+        }
+
+        let res = req.send().await?;
+        if !res.status().is_success() {
+            return Err(api_error(res).await);
+        }
+        let resp: Resp = res.json().await?;
+        let text = resp
+            .choices
+            .into_iter()
+            .next()
+            .map(|c| c.message.content.trim().to_string())
+            .ok_or_else(|| TranslateError::Api("模型沒有回傳內容".into()))?;
+
+        Ok(TranslateResult {
+            text,
+            engine: format!("{} · {}", self.name(), self.model),
+            detected_source: None,
+        })
+    }
+}

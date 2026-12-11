@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <title>Dock</title>
+  <link rel="stylesheet" href="dock.css" />
+</head>
+<body>
+  <!-- 右側 Dock：圖示由 dock.js 產生 -->
+  <nav id="dock">
+    <div id="items"></div>
+  </nav>
+  <div id="edgeHandle"></div>
+  <div id="tip" hidden></div>
+
+  <!-- 控制台設定卡片 -->
+  <section id="panel" hidden>
+    <header>
+      <div class="p-icon">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="18" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+      </div>
+      <div>
+        <h2>右側懸浮 Dock 控制台</h2>
+        <p>移動滑鼠至螢幕最右側體驗物理放大效果</p>
+      </div>
+    </header>
+    <hr />
+    <div class="row">
+      <span class="r-label">
+        <svg viewBox="0 0 24 24"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>
+        毛玻璃透明度
+      </span>
+      <span class="r-value" id="opacityVal"></span>
+    </div>
+    <input id="opacity" type="range" min="0" max="90" step="1" />
+    <div class="row">
+      <span class="r-label">
+        <svg viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+        懸停放大強度
+      </span>
+      <span class="r-value" id="magnifyVal"></span>
+    </div>
+    <input id="magnify" type="range" min="1" max="2" step="0.05" />
+    <div class="row toggle-row">
+      <div>
+        <div class="t-title">自動隱藏 Dock</div>
+        <div class="t-sub">移開右側邊緣時自動收合</div>
+      </div>
+      <label class="switch"><input id="autoHide" type="checkbox" /><span></span></label>
+    </div>
+  </section>
+
+  <script src="dock.js"></script>
+</body>
+</html>

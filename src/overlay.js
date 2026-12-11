@@ -1,0 +1,500 @@
+// 工作區域遮罩 + 自動辨識翻譯
+// 在 Tauri 裡執行時透過 window.__TAURI__ 和 Rust / 主視窗溝通；
+// 直接用瀏覽器開啟 overlay.html 也能預覽（不會呼叫 Rust）。
+
+const TAURI = window.__TAURI__;
+const invoke = TAURI ? TAURI.core.invoke : async () => { throw "預覽模式：沒有 Rust 後端"; };
+const emit = TAURI ? TAURI.event.emit : async () => {};
+
+const MAX = 20;
+const MIN_SIZE = 16;
+
+const $ = (id) => document.getElementById(id);
+const stage = $("stage");
+const colorInp = $("color");
+const opacityInp = $("opacity");
+
+// 新區域的預設設定（顏色、透明度、自動翻譯…）
+const BASE_DEFAULTS = {
+  color: "#3b82f6",
+  opacity: 0.35,
+  refresh: 0,          // 0 = 關閉，-1 = 手動，其他 = 毫秒
+  ocrLang: "follow",   // follow = 跟隨主視窗的來源語言
+  fontSize: 16,
+  showOriginal: false,
+};
+
+// ---------- 狀態 ----------
+const saved = JSON.parse(localStorage.getItem("workAreas") || "{}");
+const state = {
+  regions: (saved.regions ?? []).map((r) => ({ ...BASE_DEFAULTS, ...r })),
+  defaults: { ...BASE_DEFAULTS, ...saved.defaults },
+  showLabels: saved.showLabels ?? true,
+  selected: null,
+  nextName: saved.nextName ?? 1,
+};
+let mode = TAURI ? "hidden" : "edit"; // edit / locked / hidden
+
+// 每個區域執行期的資料（不存檔）：辨識到的原文、譯文、錯誤、是否忙碌
+const runtime = new Map();
+const rt = (id) => {
+  if (!runtime.has(id)) runtime.set(id, { text: "", translated: "", error: "", busy: false, lastRun: 0, key: "" });
+  return runtime.get(id);
+};
+
+function persist() {
+  const { regions, defaults, showLabels, nextName } = state;
+  localStorage.setItem("workAreas", JSON.stringify({ regions, defaults, showLabels, nextName }));
+  emit("regions-changed", { count: regions.length });
+}
+
+const selected = () => state.regions.find((r) => r.id === state.selected);
+const pad = (i) => String(i + 1).padStart(2, "0");
+
+function hexToRgba(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+}
+
+const escapeHtml = (s) =>
+  s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+// ---------- 繪製 ----------
+function dotClass(r) {
+  const x = rt(r.id);
+  if (x.busy) return "dot busy";
+  if (x.error) return "dot error";
+  return r.refresh !== 0 ? "dot on" : "dot";
+}
+
+function resultHtml(r) {
+  const x = rt(r.id);
+  if (r.refresh === 0 && !x.translated && !x.error) return "";
+  let html = "";
+  if (r.showOriginal && x.text) html += `<div class="orig">${escapeHtml(x.text)}</div>`;
+  if (x.translated) html += escapeHtml(x.translated);
+  else if (x.text && !x.error) html += escapeHtml(x.text);
+  if (x.error) html += `<div class="err">⚠ ${escapeHtml(x.error)}</div>`;
+  if (!html && x.lastRun) html = `<div class="empty">（沒有辨識到文字）</div>`;
+  return html;
+}
+
+// 只更新單一區域的結果與狀態點（自動刷新時用，不會打斷拖曳或改名）
+function updateRegionView(r) {
+  const el = stage.querySelector(`.region[data-id="${r.id}"]`);
+  if (!el) return;
+  el.querySelector(".result").innerHTML = resultHtml(r);
+  el.querySelector(".dot").className = dotClass(r);
+}
+
+function render() {
+  stage.innerHTML = "";
+  state.regions.forEach((r, i) => {
+    const el = document.createElement("div");
+    el.className = "region" + (r.id === state.selected ? " selected" : "");
+    el.dataset.id = r.id;
+    Object.assign(el.style, {
+      left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px",
+      background: hexToRgba(r.color, r.opacity),
+    });
+
+    const result = document.createElement("div");
+    result.className = "result";
+    result.style.fontSize = r.fontSize + "px";
+    result.innerHTML = resultHtml(r);
+    el.appendChild(result);
+
+    const label = document.createElement("div");
+    label.className = "label";
+    label.innerHTML = `<span class="${dotClass(r)}"></span>${pad(i)} - ${escapeHtml(r.name)}`;
+    label.addEventListener("dblclick", (e) => { e.stopPropagation(); rename(r, label, i); });
+    el.appendChild(label);
+
+    const close = document.createElement("button");
+    close.className = "close";
+    close.title = "刪除這個區域";
+    close.textContent = "✕";
+    close.addEventListener("pointerdown", (e) => e.stopPropagation());
+    close.addEventListener("click", () => removeRegion(r.id));
+    el.appendChild(close);
+
+    for (const dir of ["nw", "n", "ne", "e", "se", "s", "sw", "w"]) {
+      const h = document.createElement("div");
+      h.className = "handle";
+      h.dataset.dir = dir;
+      el.appendChild(h);
+    }
+    stage.appendChild(el);
+  });
+
+  const count = state.regions.length;
+  $("count").textContent = count;
+  $("count").parentElement.classList.toggle("full", count >= MAX);
+  $("hint").hidden = count > 0;
+  document.body.classList.toggle("hide-labels", !state.showLabels);
+  $("labels").checked = state.showLabels;
+  syncControls();
+}
+
+// 工具列顯示「選取的區域」的設定；沒選取時顯示新區域的預設值
+function syncControls() {
+  const r = selected();
+  const src = r ?? state.defaults;
+  colorInp.value = src.color;
+  opacityInp.value = Math.round(src.opacity * 100);
+  $("opacityText").textContent = opacityInp.value + "%";
+
+  $("regionbar").hidden = !r;
+  if (r) {
+    const i = state.regions.indexOf(r);
+    $("rbName").textContent = `${pad(i)} - ${r.name}`;
+    $("rbRefresh").value = String(r.refresh);
+    $("rbLang").value = r.ocrLang;
+    $("rbFont").value = String(r.fontSize);
+    $("rbOriginal").checked = r.showOriginal;
+  }
+}
+
+// ---------- 編輯動作 ----------
+function removeRegion(id) {
+  state.regions = state.regions.filter((r) => r.id !== id);
+  runtime.delete(id);
+  if (state.selected === id) state.selected = null;
+  render();
+  persist();
+}
+
+function rename(r, label, i) {
+  const input = document.createElement("input");
+  input.value = r.name;
+  label.textContent = `${pad(i)} - `;
+  label.appendChild(input);
+  input.focus();
+  input.select();
+  const finish = (ok) => {
+    if (ok && input.value.trim()) r.name = input.value.trim();
+    render();
+    persist();
+  };
+  input.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.key === "Enter") input.blur();
+    if (e.key === "Escape") { input.value = r.name; input.blur(); }
+  });
+  input.addEventListener("blur", () => finish(true), { once: true });
+  input.addEventListener("pointerdown", (e) => e.stopPropagation());
+}
+
+let toastTimer;
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.hidden = true), 2200);
+}
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+// ---------- 滑鼠：拉出新區域 / 移動 / 縮放 ----------
+stage.addEventListener("pointerdown", (e) => {
+  if (mode !== "edit" || e.button !== 0) return;
+  const W = innerWidth, H = innerHeight;
+  const regionEl = e.target.closest(".region");
+  const startX = e.clientX, startY = e.clientY;
+  let onMove, onUp;
+
+  if (regionEl) {
+    const r = state.regions.find((x) => x.id === regionEl.dataset.id);
+    state.selected = r.id;
+    render();
+    const o = { ...r };
+    const dir = e.target.classList.contains("handle") ? e.target.dataset.dir : null;
+
+    onMove = (ev) => {
+      const dx = ev.clientX - startX, dy = ev.clientY - startY;
+      if (!dir) {
+        r.x = clamp(o.x + dx, 0, W - o.w);
+        r.y = clamp(o.y + dy, 0, H - o.h);
+      } else {
+        let { x, y, w, h } = o;
+        if (dir.includes("e")) w = clamp(o.w + dx, MIN_SIZE, W - o.x);
+        if (dir.includes("s")) h = clamp(o.h + dy, MIN_SIZE, H - o.y);
+        if (dir.includes("w")) { x = clamp(o.x + dx, 0, o.x + o.w - MIN_SIZE); w = o.x + o.w - x; }
+        if (dir.includes("n")) { y = clamp(o.y + dy, 0, o.y + o.h - MIN_SIZE); h = o.y + o.h - y; }
+        Object.assign(r, { x, y, w, h });
+      }
+      render();
+    };
+    onUp = () => persist();
+  } else {
+    state.selected = null;
+    render();
+    if (state.regions.length >= MAX) {
+      toast(`最多只能有 ${MAX} 個工作區域`);
+      return;
+    }
+    const draft = document.createElement("div");
+    draft.className = "draft";
+    stage.appendChild(draft);
+    let rect = null;
+
+    onMove = (ev) => {
+      const x2 = clamp(ev.clientX, 0, W), y2 = clamp(ev.clientY, 0, H);
+      rect = {
+        x: Math.min(startX, x2), y: Math.min(startY, y2),
+        w: Math.abs(x2 - startX), h: Math.abs(y2 - startY),
+      };
+      Object.assign(draft.style, {
+        left: rect.x + "px", top: rect.y + "px", width: rect.w + "px", height: rect.h + "px",
+      });
+    };
+    onUp = () => {
+      draft.remove();
+      if (!rect || rect.w < MIN_SIZE || rect.h < MIN_SIZE) return;
+      const r = { ...state.defaults, id: crypto.randomUUID(), name: `區域 ${state.nextName++}`, ...rect };
+      state.regions.push(r);
+      state.selected = r.id;
+      render();
+      persist();
+    };
+  }
+
+  const up = () => {
+    removeEventListener("pointermove", onMove);
+    removeEventListener("pointerup", up);
+    onUp();
+  };
+  addEventListener("pointermove", onMove);
+  addEventListener("pointerup", up);
+});
+
+// ---------- 工具列：顏色、透明度 ----------
+// 有選取：改那個區域；同時成為新區域的預設值
+function setOnSelected(patch, rerender = true) {
+  const r = selected();
+  if (r) Object.assign(r, patch);
+  Object.assign(state.defaults, patch);
+  if (rerender) render();
+  persist();
+}
+
+function applyStyle() {
+  $("opacityText").textContent = opacityInp.value + "%";
+  setOnSelected({ color: colorInp.value, opacity: opacityInp.value / 100 });
+}
+colorInp.addEventListener("input", applyStyle);
+opacityInp.addEventListener("input", applyStyle);
+
+$("applyAll").addEventListener("click", () => {
+  const style = { color: colorInp.value, opacity: opacityInp.value / 100 };
+  state.regions.forEach((r) => Object.assign(r, style));
+  Object.assign(state.defaults, style);
+  render();
+  persist();
+});
+
+$("labels").addEventListener("change", (e) => {
+  state.showLabels = e.target.checked;
+  render();
+  persist();
+});
+
+// 清除全部：按兩次確認（不用 confirm() 對話框）
+let clearArmed = null;
+$("clear").addEventListener("click", (e) => {
+  const btn = e.currentTarget;
+  const reset = () => {
+    btn.textContent = "清除全部";
+    btn.classList.remove("danger");
+    clearArmed = null;
+  };
+  if (!clearArmed) {
+    btn.textContent = "再按一次確認";
+    btn.classList.add("danger");
+    clearArmed = setTimeout(reset, 3000);
+    return;
+  }
+  clearTimeout(clearArmed);
+  reset();
+  state.regions = [];
+  runtime.clear();
+  state.selected = null;
+  state.nextName = 1;
+  render();
+  persist();
+});
+
+// ---------- 區域設定列：自動翻譯頻率、辨識語言、字級、原文 ----------
+$("rbRefresh").addEventListener("change", (e) => {
+  const refresh = Number(e.target.value);
+  setOnSelected({ refresh });
+  const r = selected();
+  if (r && refresh !== 0) enqueue(r); // 開啟後立刻跑一次
+  if (r && refresh === 0) { runtime.delete(r.id); render(); }
+});
+$("rbLang").addEventListener("change", (e) => {
+  setOnSelected({ ocrLang: e.target.value });
+  const r = selected();
+  if (r) { rt(r.id).key = ""; if (r.refresh !== 0) enqueue(r); }
+});
+$("rbFont").addEventListener("change", (e) => setOnSelected({ fontSize: Number(e.target.value) }));
+$("rbOriginal").addEventListener("change", (e) => setOnSelected({ showOriginal: e.target.checked }));
+$("rbRun").addEventListener("click", () => {
+  const r = selected();
+  if (!r) return;
+  rt(r.id).key = ""; // 強制重新翻譯
+  enqueue(r);
+});
+$("regionbar").addEventListener("pointerdown", (e) => e.stopPropagation());
+
+// ---------- 辨識 + 翻譯 ----------
+let excludesOverlay = true; // 擷取螢幕時是否會自動略過遮罩（Windows = true）
+let ocrEngines = [];
+
+/** 主視窗的翻譯設定（兩個視窗同源，共用 localStorage） */
+function mainSettings() {
+  const s = JSON.parse(localStorage.getItem("settings") || "{}");
+  const engine = s.engine || "google_free";
+  return {
+    engine,
+    config: s.configs?.[engine] ?? {},
+    source: s.source || "auto",
+    target: s.target || "zh-TW",
+    ocrEngine: s.ocrEngine || ocrEngines[0]?.id || "tesseract",
+  };
+}
+
+const nextFrame = () => new Promise((res) => requestAnimationFrame(() => res()));
+const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+
+async function recognize(r) {
+  const s = mainSettings();
+  const lang = r.ocrLang === "follow" ? s.source : r.ocrLang;
+  const req = {
+    x: r.x, y: r.y, w: r.w, h: r.h,
+    viewW: innerWidth, viewH: innerHeight,
+    lang, engine: s.ocrEngine,
+  };
+
+  // 不支援排除遮罩的平台：擷取瞬間把遮罩內容藏起來，擷取完（ocr-captured）馬上恢復
+  if (!excludesOverlay) {
+    document.body.classList.add("capturing");
+    await nextFrame(); await nextFrame(); await sleep(120);
+  }
+  let text;
+  try {
+    text = await invoke("ocr_region", { req });
+  } finally {
+    document.body.classList.remove("capturing");
+  }
+  return { text: text.trim(), lang, s };
+}
+
+async function runRegion(r) {
+  const x = rt(r.id);
+  try {
+    const { text, lang, s } = await recognize(r);
+    x.text = text;
+    x.error = "";
+    if (!text) {
+      x.translated = "";
+      x.key = "";
+      return;
+    }
+    // 文字和翻譯設定都沒變 → 不重複翻譯（省 API 額度）
+    const key = [text, lang, s.target, s.engine].join("|");
+    if (key === x.key) return;
+    const res = await invoke("translate", {
+      req: { text, source: lang, target: s.target, engine: s.engine, config: s.config },
+    });
+    x.translated = res.text;
+    x.key = key;
+  } catch (err) {
+    x.error = String(err);
+    x.translated = "";
+    x.key = "";
+  } finally {
+    x.busy = false;
+    x.lastRun = Date.now();
+    if (state.regions.includes(r)) updateRegionView(r);
+  }
+}
+
+// 一次只跑一個區域，避免 20 個區域同時擷取造成卡頓
+let queue = Promise.resolve();
+function enqueue(r) {
+  const x = rt(r.id);
+  if (x.busy) return;
+  x.busy = true;
+  updateRegionView(r);
+  queue = queue.then(() => (state.regions.includes(r) ? runRegion(r) : (x.busy = false)));
+}
+
+// 排程：每 200ms 檢查哪些區域到了刷新時間
+setInterval(() => {
+  if (mode === "hidden") return;
+  const now = Date.now();
+  for (const r of state.regions) {
+    if (r.refresh > 0) {
+      const x = rt(r.id);
+      if (!x.busy && now - x.lastRun >= r.refresh) enqueue(r);
+    }
+  }
+}, 200);
+
+// ---------- 完成 / 隱藏 / 鍵盤 ----------
+function finish() {
+  state.selected = null;
+  render();
+  invoke("overlay_show", { edit: false }).catch(() => setMode("locked"));
+}
+$("done").addEventListener("click", finish);
+$("hide").addEventListener("click", () => invoke("overlay_hide").catch(() => {}));
+$("toolbar").addEventListener("pointerdown", (e) => e.stopPropagation());
+
+addEventListener("keydown", (e) => {
+  if (mode !== "edit") return;
+  if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
+  if (e.key === "Escape") return finish();
+
+  const r = selected();
+  if (!r) return;
+  if (e.key === "Delete" || e.key === "Backspace") return removeRegion(r.id);
+
+  const step = e.shiftKey ? 10 : 1;
+  const moves = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+  if (moves[e.key]) {
+    e.preventDefault();
+    const [dx, dy] = moves[e.key];
+    r.x = clamp(r.x + dx, 0, innerWidth - r.w);
+    r.y = clamp(r.y + dy, 0, innerHeight - r.h);
+    render();
+    persist();
+  }
+});
+
+// ---------- 模式切換（由 Rust 的 overlay_show / overlay_hide 通知）----------
+function setMode(m) {
+  mode = m;
+  document.body.classList.toggle("edit", m === "edit");
+  if (m !== "edit") state.selected = null;
+  render();
+}
+
+(async function init() {
+  $("max").textContent = MAX;
+  if (TAURI) {
+    TAURI.event.listen("overlay-mode", (e) => setMode(e.payload));
+    TAURI.event.listen("ocr-captured", () => document.body.classList.remove("capturing"));
+    // 主視窗的「全部刷新」
+    TAURI.event.listen("ocr-refresh-all", () => {
+      for (const r of state.regions) {
+        if (r.refresh !== 0) { rt(r.id).key = ""; enqueue(r); }
+      }
+    });
+    excludesOverlay = await invoke("capture_excludes_overlay");
+    ocrEngines = await invoke("list_ocr_engines");
+  }
+  render();
+})();

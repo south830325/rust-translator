@@ -1,0 +1,127 @@
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; width: 100vw; height: 100vh; overflow: hidden; background: transparent;
+  font-family: system-ui, -apple-system, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  user-select: none; -webkit-user-select: none; color: #e8eaf2;
+}
+:root { --glass: 0.78; --edge: 10px; }
+
+/* ---------- Dock 本體 ---------- */
+#dock {
+  position: absolute; right: var(--edge); top: 50%;
+  transform: translateY(-50%);
+  padding: 10px 8px;
+  border-radius: 26px;
+  background: rgba(22, 26, 46, var(--glass));
+  border: 1px solid rgba(160, 180, 255, 0.22);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+  transition: transform .32s cubic-bezier(.2, .9, .25, 1), opacity .25s;
+}
+/* 自動隱藏：滑出右側，只留邊緣一條細線 */
+body.hidden #dock { transform: translateY(-50%) translateX(calc(100% + var(--edge) + 4px)); opacity: .0; }
+
+#edgeHandle {
+  position: absolute; right: 0; top: 50%; width: 4px; height: 120px; transform: translateY(-50%);
+  border-radius: 4px 0 0 4px; background: linear-gradient(#38bdf8, #a78bfa);
+  box-shadow: 0 0 12px rgba(56, 189, 248, .8); opacity: 0; transition: opacity .25s;
+}
+body.hidden #edgeHandle { opacity: .9; }
+
+#items { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+
+.item {
+  position: relative; display: grid; place-items: center;
+  width: 46px; height: 46px; border-radius: 13px; cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -1px 0 rgba(0, 0, 0, 0.2);
+  /* 大小由 JS 的彈簧動畫逐格設定 */
+}
+.item svg {
+  width: 52%; height: 52%; fill: none; stroke: #fff; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 1px rgba(0,0,0,.25));
+}
+.item:active { filter: brightness(.85); }
+
+/* 啟用中的指示條（右側青色） */
+.item .ind {
+  position: absolute; right: -8px; top: 50%; width: 4px; height: 34%; transform: translateY(-50%);
+  border-radius: 2px; background: #22d3ee; box-shadow: 0 0 8px #22d3ee; opacity: 0; transition: opacity .2s;
+}
+.item.active .ind { opacity: 1; }
+
+/* 數字徽章 */
+.item .badge {
+  position: absolute; left: -6px; top: -6px; min-width: 20px; height: 20px; padding: 0 5px;
+  border-radius: 10px; background: #ef4444; color: #fff; font-size: 11px; font-weight: 700;
+  display: none; place-items: center; border: 2px solid rgba(22, 26, 46, 1);
+}
+.item .badge.show { display: grid; }
+
+.divider { width: 30px; height: 2px; margin: 4px 8px; border-radius: 1px; background: rgba(255,255,255,.14); align-self: center; }
+
+.spin svg { animation: spin .8s linear; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* 圖示配色 */
+.g-blue   { background: linear-gradient(160deg, #7cc0ff, #2f6bf0); }
+.g-orange { background: linear-gradient(160deg, #ffb35c, #f0592a); }
+.g-green  { background: linear-gradient(160deg, #4ade80, #0f9d58); }
+.g-purple { background: linear-gradient(160deg, #c084fc, #6d3df0); }
+.g-pink   { background: linear-gradient(160deg, #ff7eb6, #d6246e); }
+.g-gray   { background: linear-gradient(160deg, #9aa3b5, #4b5366); }
+.g-dark   { background: linear-gradient(160deg, #4a4f5e, #1f2230); }
+.g-dark.armed { background: linear-gradient(160deg, #f87171, #b91c1c); }
+
+/* ---------- 提示文字（滑過圖示時顯示在左邊）---------- */
+#tip {
+  position: absolute; padding: 6px 12px; border-radius: 8px; font-size: 13px; white-space: nowrap;
+  background: rgba(15, 18, 32, .92); border: 1px solid rgba(160, 180, 255, .2);
+  box-shadow: 0 6px 18px rgba(0,0,0,.4); pointer-events: none; transform: translateY(-50%);
+}
+#tip small { color: #94a3b8; margin-left: 6px; }
+
+/* ---------- 設定卡片 ---------- */
+#panel {
+  position: absolute; width: 300px; padding: 18px 18px 16px; border-radius: 18px;
+  background: rgba(22, 26, 46, .96); border: 1px solid rgba(160, 180, 255, .2);
+  box-shadow: 0 20px 50px rgba(0,0,0,.5);
+}
+#panel[hidden] { display: none; }
+#panel header { display: flex; gap: 12px; align-items: center; }
+#panel .p-icon {
+  width: 38px; height: 38px; flex: none; border-radius: 11px; display: grid; place-items: center;
+  background: linear-gradient(160deg, #1e3a5f, #172554); border: 1px solid rgba(56, 189, 248, .35);
+}
+#panel svg { width: 18px; height: 18px; fill: none; stroke: #7dd3fc; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#panel h2 { margin: 0; font-size: 15px; }
+#panel p { margin: 3px 0 0; font-size: 11.5px; color: #94a3b8; }
+#panel hr { border: none; border-top: 1px solid rgba(255,255,255,.1); margin: 14px 0; }
+.row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+.r-label { display: flex; align-items: center; gap: 6px; color: #cbd5e1; }
+.r-label svg { width: 15px !important; height: 15px !important; stroke: #94a3b8 !important; }
+.r-value { color: #22d3ee; font: 600 12px ui-monospace, SFMono-Regular, Consolas, monospace; }
+
+input[type="range"] {
+  -webkit-appearance: none; appearance: none; width: 100%; height: 4px; margin: 12px 0 18px;
+  border-radius: 2px; background: rgba(255,255,255,.16); outline: none;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 4px rgba(0,0,0,.4); cursor: pointer;
+}
+.toggle-row { align-items: center; }
+.t-title { font-size: 13px; font-weight: 600; }
+.t-sub { font-size: 11.5px; color: #94a3b8; margin-top: 3px; }
+
+.switch { position: relative; width: 44px; height: 24px; flex: none; }
+.switch input { display: none; }
+.switch span {
+  position: absolute; inset: 0; border-radius: 12px; background: rgba(255,255,255,.14);
+  border: 1px solid rgba(255,255,255,.15); cursor: pointer; transition: background .2s;
+}
+.switch span::after {
+  content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%;
+  background: #fff; transition: transform .2s;
+}
+.switch input:checked + span { background: #0ea5e9; border-color: #0ea5e9; }
+.switch input:checked + span::after { transform: translateX(20px); }

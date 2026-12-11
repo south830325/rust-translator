@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rust Translator</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header>
+    <h1>🦀 Rust Translator</h1>
+    <div class="engine">
+      <label for="engine" class="muted">翻譯引擎</label>
+      <select id="engine"></select>
+      <button id="settingsBtn" title="引擎設定">⚙</button>
+    </div>
+  </header>
+
+  <!-- 引擎設定：欄位由 Rust 端 list_engines 決定，main.js 動態產生 -->
+  <section id="settings" hidden>
+    <p id="engineNote" class="muted"></p>
+    <div id="fields"></div>
+  </section>
+
+  <div class="langbar">
+    <select id="source">
+      <option value="auto">自動偵測</option>
+      <option value="en">英文</option>
+      <option value="zh-TW">繁體中文</option>
+      <option value="zh-CN">簡體中文</option>
+      <option value="ja">日文</option>
+      <option value="ko">韓文</option>
+      <option value="fr">法文</option>
+      <option value="de">德文</option>
+      <option value="es">西班牙文</option>
+    </select>
+    <button id="swap" title="交換語言">⇄</button>
+    <select id="target">
+      <option value="zh-TW" selected>繁體中文</option>
+      <option value="zh-CN">簡體中文</option>
+      <option value="en">英文</option>
+      <option value="ja">日文</option>
+      <option value="ko">韓文</option>
+      <option value="fr">法文</option>
+      <option value="de">德文</option>
+      <option value="es">西班牙文</option>
+    </select>
+  </div>
+
+  <main>
+    <textarea id="input" placeholder="輸入要翻譯的文字…（Ctrl/⌘ + Enter 翻譯）"></textarea>
+    <div class="output-wrap">
+      <textarea id="output" readonly placeholder="翻譯結果"></textarea>
+      <button id="copy" class="ghost">複製</button>
+    </div>
+  </main>
+
+  <!-- 工作區域遮罩控制 -->
+  <section id="workbar">
+    <span class="wb-title">▦ 工作區域</span>
+    <span id="wbCount" class="muted">0 / 20</span>
+    <span id="wbMode" class="pill">隱藏</span>
+    <span class="spacer"></span>
+    <label class="muted" for="ocrEngine">文字辨識</label>
+    <select id="ocrEngine"></select>
+    <button id="wbRefresh" title="立即重新辨識所有開啟自動翻譯的區域">全部刷新</button>
+    <button id="wbEdit">編輯區域</button>
+    <button id="wbLock">鎖定顯示</button>
+    <button id="wbHide">隱藏</button>
+  </section>
+
+  <footer>
+    <span id="status">就緒</span>
+    <button id="translate">翻譯</button>
+  </footer>
+
+  <script src="main.js"></script>
+</body>
+</html>
