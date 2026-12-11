@@ -30,6 +30,7 @@ const state = {
   regions: (saved.regions ?? []).map((r) => ({ ...BASE_DEFAULTS, ...r })),
   defaults: { ...BASE_DEFAULTS, ...saved.defaults },
   pinLabels: saved.pinLabels ?? false, // false：標籤平時隱藏，滑鼠移進區域才顯示
+  toolbarPos: saved.toolbarPos ?? null, // 工具列位置 {x, y}；null = 上方中間
   selected: null,
   nextName: saved.nextName ?? 1,
 };
@@ -43,8 +44,8 @@ const rt = (id) => {
 };
 
 function persist() {
-  const { regions, defaults, pinLabels, nextName } = state;
-  localStorage.setItem("workAreas", JSON.stringify({ regions, defaults, pinLabels, nextName }));
+  const { regions, defaults, pinLabels, nextName, toolbarPos } = state;
+  localStorage.setItem("workAreas", JSON.stringify({ regions, defaults, pinLabels, nextName, toolbarPos }));
   emit("regions-changed", { count: regions.length });
 }
 
@@ -156,6 +157,7 @@ function syncControls() {
     $("rbFont").value = String(r.fontSize);
     $("rbOriginal").checked = r.showOriginal;
   }
+  placeBars();
 }
 
 // ---------- 編輯動作 ----------
@@ -509,6 +511,60 @@ function finish() {
 $("done").addEventListener("click", finish);
 $("hide").addEventListener("click", () => invoke("overlay_hide").catch(() => {}));
 $("toolbar").addEventListener("pointerdown", (e) => e.stopPropagation());
+
+// ---------- 工具列可以拖曳（避免擋住要框選的東西）----------
+// 擺放工具列；選取區域的設定列跟在它下面（放不下就放上面）
+function placeBars() {
+  const tb = $("toolbar"), rb = $("regionbar");
+  if (state.toolbarPos) {
+    tb.style.transform = "none";
+    const x = clamp(state.toolbarPos.x, 4, innerWidth - tb.offsetWidth - 4);
+    const y = clamp(state.toolbarPos.y, 4, innerHeight - tb.offsetHeight - 4);
+    tb.style.left = x + "px";
+    tb.style.top = y + "px";
+  } else {
+    tb.style.left = "50%";
+    tb.style.top = "14px";
+    tb.style.transform = "translateX(-50%)";
+  }
+  if (!rb.hidden) {
+    const t = tb.getBoundingClientRect();
+    const rw = rb.offsetWidth, rh = rb.offsetHeight;
+    let top = t.bottom + 8;
+    if (top + rh > innerHeight - 4) top = t.top - 8 - rh;
+    rb.style.transform = "none";
+    rb.style.left = clamp(t.left + t.width / 2 - rw / 2, 4, innerWidth - rw - 4) + "px";
+    rb.style.top = top + "px";
+  }
+}
+
+// 按住「⠿」或工具列上沒有按鈕的地方就能拖
+$("toolbar").addEventListener("pointerdown", (e) => {
+  if (e.button !== 0 || e.target.closest("button, input, select, label")) return;
+  e.preventDefault();
+  const tb = $("toolbar");
+  const r = tb.getBoundingClientRect();
+  const dx = e.clientX - r.left, dy = e.clientY - r.top;
+  document.body.classList.add("tb-dragging");
+  const move = (ev) => {
+    state.toolbarPos = { x: ev.clientX - dx, y: ev.clientY - dy };
+    placeBars();
+  };
+  const up = () => {
+    removeEventListener("pointermove", move);
+    removeEventListener("pointerup", up);
+    document.body.classList.remove("tb-dragging");
+    persist();
+  };
+  addEventListener("pointermove", move);
+  addEventListener("pointerup", up);
+});
+$("tbGrip").addEventListener("dblclick", () => {
+  state.toolbarPos = null;
+  placeBars();
+  persist();
+});
+addEventListener("resize", placeBars);
 
 addEventListener("keydown", (e) => {
   if (mode !== "edit") return;
