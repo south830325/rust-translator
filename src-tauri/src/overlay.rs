@@ -28,7 +28,15 @@ pub struct OverlayState {
     regions: Mutex<Vec<RegionRect>>,
     /// 鎖定模式下可以點的地方（滑鼠所在區域的標籤；拖曳中則是整個畫面）
     interactive: Mutex<Vec<HitRect>>,
-    prev: Mutex<(Option<String>, Option<bool>)>,
+    prev: Mutex<Prev>,
+}
+
+/// 上一次的偵測結果，只在有變化時才通知前端
+#[derive(Default)]
+struct Prev {
+    hover: Option<String>,
+    interactive: Option<bool>,
+    edge: Option<bool>,
 }
 
 /// 前端回報：所有區域位置 + 目前可以點的範圍
@@ -45,41 +53,56 @@ pub fn overlay_set_hit(
 /// 鎖定模式下的滑鼠偵測（由 dock.rs 的背景執行緒呼叫）
 pub fn poll(app: &AppHandle) {
     let Some(state) = app.try_state::<OverlayState>() else { return };
-    if !*state.locked.lock().unwrap() {
-        return;
-    }
     let Some(w) = app.get_webview_window("overlay") else { return };
     if !w.is_visible().unwrap_or(false) {
-        return;
+        return; // 遮罩隱藏 = 沒有在工作，不需要偵測
     }
-    let (Ok(cur), Ok(pos), Ok(scale)) = (w.cursor_position(), w.outer_position(), w.scale_factor())
+    let (Ok(cur), Ok(pos), Ok(size), Ok(scale)) =
+        (w.cursor_position(), w.outer_position(), w.inner_size(), w.scale_factor())
     else {
         return;
     };
     let x = (cur.x - pos.x as f64) / scale;
     let y = (cur.y - pos.y as f64) / scale;
+    let (vw, vh) = (size.width as f64 / scale, size.height as f64 / scale);
 
-    // 滑鼠在哪個區域裡（後畫的在上面，所以從後面找）
-    let hover = state
-        .regions
-        .lock()
-        .unwrap()
-        .iter()
-        .rev()
-        .find(|r| x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h)
-        .map(|r| r.id.clone());
-    let interactive = state.interactive.lock().unwrap().iter().any(|r| r.contains(x, y));
+    // 滑鼠碰到遮罩所在螢幕的邊緣 → 顯示「工作中」黃色邊框（編輯、鎖定模式都有效）
+    let on_screen = x >= -1.0 && y >= -1.0 && x <= vw + 1.0 && y <= vh + 1.0;
+    let edge = on_screen && (x <= 2.0 || y <= 2.0 || x >= vw - 3.0 || y >= vh - 3.0);
+
+    let locked = *state.locked.lock().unwrap();
+    // 滑鼠在哪個區域裡（後畫的在上面，所以從後面找）；只有鎖定模式需要
+    let hover = if locked {
+        state
+            .regions
+            .lock()
+            .unwrap()
+            .iter()
+            .rev()
+            .find(|r| x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h)
+            .map(|r| r.id.clone())
+    } else {
+        None
+    };
+    let interactive = locked && state.interactive.lock().unwrap().iter().any(|r| r.contains(x, y));
 
     // 先決定要做什麼、更新紀錄並「放開鎖」，再呼叫視窗相關的 API。
     // 視窗 API 會等主執行緒處理；若這時還握著鎖，而主執行緒正好在 overlay_show 裡等同一把鎖，就會互相卡死。
-    let (hover_changed, interactive_changed) = {
+    let (hover_changed, interactive_changed, edge_changed) = {
         let mut prev = state.prev.lock().unwrap();
-        let hc = prev.0 != hover;
-        let ic = prev.1 != Some(interactive);
-        prev.0 = hover.clone();
-        prev.1 = Some(interactive);
-        (hc, ic)
+        let hc = locked && prev.hover != hover;
+        let ic = locked && prev.interactive != Some(interactive);
+        let ec = prev.edge != Some(edge);
+        if locked {
+            prev.hover = hover.clone();
+            prev.interactive = Some(interactive);
+        }
+        prev.edge = Some(edge);
+        (hc, ic, ec)
     };
+    if edge_changed {
+        let _ = app.emit_to("overlay", "overlay-edge", edge);
+    }
     if hover_changed {
         let _ = app.emit_to("overlay", "overlay-hover", hover);
     }
@@ -92,7 +115,7 @@ fn set_locked(app: &AppHandle, locked: bool) {
     if let Some(state) = app.try_state::<OverlayState>() {
         *state.locked.lock().unwrap() = locked;
         // 重設，讓 poll() 重新判斷並通知
-        *state.prev.lock().unwrap() = (None, None);
+        *state.prev.lock().unwrap() = Prev::default();
     }
 }
 

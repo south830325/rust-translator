@@ -137,7 +137,8 @@ body.pin-labels .result { padding-top: 34px; }
 @keyframes blink { to { opacity: .3; } }
 
 /* 不支援「擷取時排除遮罩」的平台，擷取瞬間隱藏內容 */
-body.capturing #stage, body.capturing #toolbar, body.capturing #regionbar { visibility: hidden; }
+body.capturing #stage, body.capturing #toolbar, body.capturing #regionbar,
+body.capturing #workFrame, body.capturing #workTag { visibility: hidden; }
 body.capturing { background: transparent !important; }
 
 /* 下拉選單改用自訂外觀，避免系統主題把文字畫成淺色底淺色字 */
@@ -150,3 +151,16 @@ body.capturing { background: transparent !important; }
   background-size: 5px 5px;
   background-repeat: no-repeat;
 }
+
+/* ---------- 「工作中」邊框（顏色由 Dock 設定，預設黃色）---------- */
+:root { --work: #facc15; }
+#workFrame {
+  position: fixed; inset: 0; z-index: 30; pointer-events: none;
+  border: 3px solid var(--work); opacity: 0; transition: opacity .2s;
+}
+#workTag {
+  position: fixed; top: 0; left: 50%; transform: translateX(-50%); z-index: 31; pointer-events: none;
+  padding: 2px 12px 3px; border-radius: 0 0 6px 6px; background: var(--work); color: #1f1a00;
+  font-size: 12px; font-weight: 600; white-space: nowrap; opacity: 0; transition: opacity .2s;
+}
+body.at-edge #workFrame, body.at-edge #workTag { opacity: 1; }

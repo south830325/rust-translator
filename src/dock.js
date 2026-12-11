@@ -19,6 +19,8 @@ const settings = {
   opacity: 22,     // 毛玻璃透明度 %，越大越透明
   magnify: 1.55,   // 懸停放大倍率
   autoHide: false,
+  edgeHint: true,       // 工作中邊框提示
+  edgeColor: "#facc15", // 邊框顏色
   ...JSON.parse(localStorage.getItem("dock") || "{}"),
 };
 const saveSettings = () => localStorage.setItem("dock", JSON.stringify(settings));
@@ -253,6 +255,8 @@ function applySettings() {
   $("magnify").value = settings.magnify;
   $("magnifyVal").textContent = Number(settings.magnify).toFixed(2) + "x";
   $("autoHide").checked = settings.autoHide;
+  $("edgeHint").checked = settings.edgeHint;
+  $("edgeColor").value = settings.edgeColor;
 }
 
 function togglePanel(show = panel.hidden) {
@@ -273,6 +277,8 @@ function togglePanel(show = panel.hidden) {
 $("opacity").addEventListener("input", (e) => { settings.opacity = Number(e.target.value); applySettings(); saveSettings(); });
 $("magnify").addEventListener("input", (e) => { settings.magnify = Number(e.target.value); applySettings(); saveSettings(); });
 $("autoHide").addEventListener("change", (e) => { settings.autoHide = e.target.checked; saveSettings(); });
+$("edgeHint").addEventListener("change", (e) => { settings.edgeHint = e.target.checked; saveSettings(); });
+$("edgeColor").addEventListener("input", (e) => { settings.edgeColor = e.target.value; saveSettings(); });
 addEventListener("keydown", (e) => { if (e.key === "Escape" && !panel.hidden) togglePanel(false); });
 // 點 Dock 和卡片以外的地方關閉卡片
 addEventListener("mousedown", (e) => {

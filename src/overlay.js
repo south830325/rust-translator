@@ -532,6 +532,29 @@ addEventListener("keydown", (e) => {
 });
 
 // ---------- 模式切換（由 Rust 的 overlay_show / overlay_hide 通知）----------
+// ---------- 「工作中」邊框：Rust 偵測到滑鼠碰到螢幕邊緣時通知 ----------
+let edgeTimer = null;
+function edgeSettings() {
+  let d = {};
+  try { d = JSON.parse(localStorage.getItem("dock") || "{}"); } catch (e) {}
+  return { on: d.edgeHint ?? true, color: d.edgeColor || "#facc15" };
+}
+function setEdge(atEdge) {
+  const { on, color } = edgeSettings();
+  clearTimeout(edgeTimer);
+  if (atEdge && on && mode !== "hidden") {
+    document.documentElement.style.setProperty("--work", color);
+    const n = state.regions.length;
+    const auto = state.regions.filter((r) => r.refresh !== 0).length;
+    const m = mode === "edit" ? "編輯中" : "已鎖定";
+    $("workTag").textContent = `Rust Translator 工作中 · ${n} 個區域（${auto} 個自動翻譯）· ${m}`;
+    document.body.classList.add("at-edge");
+  } else {
+    // 離開邊緣後再停留一下才淡出
+    edgeTimer = setTimeout(() => document.body.classList.remove("at-edge"), atEdge ? 0 : 1000);
+  }
+}
+
 function setMode(m) {
   mode = m;
   document.body.classList.toggle("edit", m === "edit");
@@ -545,6 +568,7 @@ function setMode(m) {
   if (TAURI) {
     TAURI.event.listen("overlay-mode", (e) => setMode(e.payload));
     TAURI.event.listen("overlay-hover", (e) => setHover(e.payload));
+    TAURI.event.listen("overlay-edge", (e) => setEdge(e.payload));
     TAURI.event.listen("ocr-captured", () => document.body.classList.remove("capturing"));
     // 主視窗的「全部刷新」
     TAURI.event.listen("ocr-refresh-all", () => {
