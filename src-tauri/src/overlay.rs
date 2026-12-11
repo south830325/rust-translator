@@ -37,7 +37,12 @@ struct Prev {
     hover: Option<String>,
     interactive: Option<bool>,
     edge: Option<bool>,
+    /// 「關閉」要連續幾次才生效（避免單次偵測誤差打斷拖曳）
+    off_ticks: u8,
 }
+
+/// 開啟立即生效；關閉（離開區域 / 不可點）要連續 2 次（約 66ms）才生效
+const OFF_DEBOUNCE: u8 = 2;
 
 /// 前端回報：所有區域位置 + 目前可以點的範圍
 #[tauri::command]
@@ -52,14 +57,21 @@ pub fn overlay_set_hit(
 
 /// 鎖定模式下的滑鼠偵測（由 dock.rs 的背景執行緒呼叫）
 pub fn poll(app: &AppHandle) {
-    let Some(state) = app.try_state::<OverlayState>() else { return };
-    let Some(w) = app.get_webview_window("overlay") else { return };
+    let Some(state) = app.try_state::<OverlayState>() else {
+        return;
+    };
+    let Some(w) = app.get_webview_window("overlay") else {
+        return;
+    };
     if !w.is_visible().unwrap_or(false) {
         return; // 遮罩隱藏 = 沒有在工作，不需要偵測
     }
-    let (Ok(cur), Ok(pos), Ok(size), Ok(scale)) =
-        (w.cursor_position(), w.outer_position(), w.inner_size(), w.scale_factor())
-    else {
+    let (Ok(cur), Ok(pos), Ok(size), Ok(scale)) = (
+        w.cursor_position(),
+        w.outer_position(),
+        w.inner_size(),
+        w.scale_factor(),
+    ) else {
         return;
     };
     let x = (cur.x - pos.x as f64) / scale;
@@ -84,12 +96,34 @@ pub fn poll(app: &AppHandle) {
     } else {
         None
     };
-    let interactive = locked && state.interactive.lock().unwrap().iter().any(|r| r.contains(x, y));
+    let interactive = locked
+        && state
+            .interactive
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|r| r.contains(x, y));
 
     // 先決定要做什麼、更新紀錄並「放開鎖」，再呼叫視窗相關的 API。
     // 視窗 API 會等主執行緒處理；若這時還握著鎖，而主執行緒正好在 overlay_show 裡等同一把鎖，就會互相卡死。
-    let (hover_changed, interactive_changed, edge_changed) = {
+    let (hover, interactive, hover_changed, interactive_changed, edge_changed) = {
         let mut prev = state.prev.lock().unwrap();
+        // 「變少」（離開區域、變成不可點）要連續 OFF_DEBOUNCE 次才算數；「變多」立即生效
+        let losing = locked
+            && ((prev.interactive == Some(true) && !interactive)
+                || (prev.hover.is_some() && hover != prev.hover));
+        let apply = if losing {
+            prev.off_ticks = prev.off_ticks.saturating_add(1);
+            prev.off_ticks >= OFF_DEBOUNCE
+        } else {
+            true
+        };
+        let (hover, interactive) = if apply {
+            prev.off_ticks = 0;
+            (hover, interactive)
+        } else {
+            (prev.hover.clone(), prev.interactive.unwrap_or(false))
+        };
         let hc = locked && prev.hover != hover;
         let ic = locked && prev.interactive != Some(interactive);
         let ec = prev.edge != Some(edge);
@@ -98,7 +132,7 @@ pub fn poll(app: &AppHandle) {
             prev.interactive = Some(interactive);
         }
         prev.edge = Some(edge);
-        (hc, ic, ec)
+        (hover, interactive, hc, ic, ec)
     };
     if edge_changed {
         let _ = app.emit_to("overlay", "overlay-edge", edge);
@@ -171,5 +205,6 @@ pub fn overlay_hide(app: AppHandle) -> Result<(), String> {
     let w = overlay(&app)?;
     set_locked(&app, false);
     w.hide().map_err(|e| e.to_string())?;
-    app.emit("overlay-mode", "hidden").map_err(|e| e.to_string())
+    app.emit("overlay-mode", "hidden")
+        .map_err(|e| e.to_string())
 }

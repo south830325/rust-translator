@@ -23,7 +23,12 @@ impl Translator for GoogleFree {
         // 用 POST 送文字，避免長文超過網址長度上限
         let res = http()
             .post("https://translate.googleapis.com/translate_a/single")
-            .query(&[("client", "gtx"), ("sl", source), ("tl", target), ("dt", "t")])
+            .query(&[
+                ("client", "gtx"),
+                ("sl", source),
+                ("tl", target),
+                ("dt", "t"),
+            ])
             .form(&[("q", text)])
             .send()
             .await?;

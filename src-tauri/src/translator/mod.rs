@@ -101,7 +101,13 @@ const fn field(
     secret: bool,
     required: bool,
 ) -> FieldInfo {
-    FieldInfo { key, label, placeholder, secret, required }
+    FieldInfo {
+        key,
+        label,
+        placeholder,
+        secret,
+        required,
+    }
 }
 
 pub fn registry() -> Vec<EngineInfo> {

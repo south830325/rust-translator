@@ -88,6 +88,16 @@ function updateRegionView(r) {
   el.querySelector(".dot").className = dotClass(r);
 }
 
+// 只更新單一區域的位置與大小
+function applyGeom(r) {
+  const el = stage.querySelector(`.region[data-id="${r.id}"]`);
+  if (!el) return;
+  el.style.left = r.x + "px";
+  el.style.top = r.y + "px";
+  el.style.width = r.w + "px";
+  el.style.height = r.h + "px";
+}
+
 function render() {
   stage.innerHTML = "";
   state.regions.forEach((r, i) => {
@@ -108,13 +118,12 @@ function render() {
     const label = document.createElement("div");
     label.className = "label";
     label.dataset.id = r.id;
-    label.innerHTML = `<span class="grip" title="拖曳移動">⠿</span><span class="${dotClass(r)}"></span>` +
-      `<span class="num" title="編號（不能修改）">${pad(i)}</span><span class="nm" title="雙擊修改名稱">${escapeHtml(r.name)}</span>`;
+    label.innerHTML = `<span class="grip">⠿</span><span class="${dotClass(r)}"></span>` +
+      `<span class="num">${pad(i)}</span><span class="nm">${escapeHtml(r.name)}</span>`;
     // 鎖定模式才顯示的「解鎖」按鈕：回到編輯模式
     const unlock = document.createElement("button");
     unlock.className = "unlock";
     unlock.textContent = "解鎖";
-    unlock.title = "解除鎖定，回到編輯模式";
     unlock.addEventListener("pointerdown", (e) => e.stopPropagation());
     unlock.addEventListener("click", () => invoke("overlay_show", { edit: true }));
     label.appendChild(unlock);
@@ -229,8 +238,12 @@ function reportHit() {
       interactive = [{ x: b.left - 4, y: b.top - 4, w: b.width + 8, h: b.height + 8 }];
     }
   }
-  invoke("overlay_set_hit", { regions, interactive }).catch(() => {});
+  const key = JSON.stringify([regions, interactive.map((r) => [r.x, r.y, r.w, r.h].map(Math.round))]);
+  if (key === lastHitKey) return;
+  lastHitKey = key;
+  invoke("overlay_set_hit", { regions, interactive }).catch(() => { lastHitKey = ""; });
 }
+let lastHitKey = "";
 
 function setHover(id) {
   if (id === hoverId) return;
@@ -296,9 +309,9 @@ stage.addEventListener("pointerdown", (e) => {
         if (dir.includes("n")) { y = clamp(o.y + dy, 0, o.y + o.h - MIN_SIZE); h = o.y + o.h - y; }
         Object.assign(r, { x, y, w, h });
       }
-      render();
+      applyGeom(r); // 只更新這一個區域的位置大小，不重畫全部（20 個區域拖曳時也順）
     };
-    onUp = () => persist();
+    onUp = () => { persist(); reportHit(); };
   } else {
     state.selected = null;
     render();
@@ -618,8 +631,9 @@ addEventListener("keydown", (e) => {
     const [dx, dy] = moves[e.key];
     r.x = clamp(r.x + dx, 0, innerWidth - r.w);
     r.y = clamp(r.y + dy, 0, innerHeight - r.h);
-    render();
+    applyGeom(r);
     persist();
+    reportHit();
   }
 });
 

@@ -39,9 +39,15 @@ pub struct OcrEngineInfo {
 pub fn list_ocr_engines() -> Vec<OcrEngineInfo> {
     let mut v = Vec::new();
     if cfg!(windows) {
-        v.push(OcrEngineInfo { id: "windows", name: "Windows 內建 OCR" });
+        v.push(OcrEngineInfo {
+            id: "windows",
+            name: "Windows 內建 OCR",
+        });
     }
-    v.push(OcrEngineInfo { id: "tesseract", name: "Tesseract" });
+    v.push(OcrEngineInfo {
+        id: "tesseract",
+        name: "Tesseract",
+    });
     v
 }
 
@@ -56,9 +62,7 @@ pub fn capture_excludes_overlay() -> bool {
 /// 辨識一個工作區域裡的文字
 #[tauri::command]
 pub async fn ocr_region(app: AppHandle, req: OcrRequest) -> Result<String, String> {
-    let overlay = app
-        .get_webview_window("overlay")
-        .ok_or("找不到遮罩視窗")?;
+    let overlay = app.get_webview_window("overlay").ok_or("找不到遮罩視窗")?;
     let pos = overlay.outer_position().map_err(|e| e.to_string())?;
     let scale = overlay.scale_factor().map_err(|e| e.to_string())?;
 
@@ -113,7 +117,8 @@ fn capture(req: &OcrRequest, px: i32, py: i32, scale: f64) -> Result<RgbaImage, 
     if w < 4 || h < 4 {
         return Err("區域太小".into());
     }
-    m.capture_region(x, y, w, h).map_err(|e| format!("螢幕擷取失敗：{e}"))
+    m.capture_region(x, y, w, h)
+        .map_err(|e| format!("螢幕擷取失敗：{e}"))
 }
 
 /// OCR 前處理：小字放大 2 倍，辨識率會明顯提升
@@ -196,7 +201,11 @@ mod tesseract {
 
     #[cfg(windows)]
     fn which_tesseract() -> Option<()> {
-        Command::new("tesseract").arg("--version").output().ok().map(|_| ())
+        Command::new("tesseract")
+            .arg("--version")
+            .output()
+            .ok()
+            .map(|_| ())
     }
 
     pub fn recognize(img: &RgbaImage, code: &str) -> Result<String, String> {
@@ -204,7 +213,9 @@ mod tesseract {
         img.save(&path).map_err(|e| e.to_string())?;
 
         let mut cmd = command();
-        cmd.arg(&path).arg("stdout").args(["-l", lang(code), "--psm", "6"]);
+        cmd.arg(&path)
+            .arg("stdout")
+            .args(["-l", lang(code), "--psm", "6"]);
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -217,7 +228,11 @@ mod tesseract {
 
         if !out.status.success() {
             let err = String::from_utf8_lossy(&out.stderr);
-            return Err(format!("Tesseract 錯誤（可能缺少「{}」語言資料）：{}", lang(code), err.trim()));
+            return Err(format!(
+                "Tesseract 錯誤（可能缺少「{}」語言資料）：{}",
+                lang(code),
+                err.trim()
+            ));
         }
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     }
@@ -257,8 +272,9 @@ mod windows_ocr {
 
     fn engine_for(code: &str) -> Result<OcrEngine, String> {
         let Some(prefix) = prefix(code) else {
-            return OcrEngine::TryCreateFromUserProfileLanguages()
-                .map_err(|_| "Windows 沒有可用的 OCR 語言，請在「設定 → 時間與語言 → 語言」新增語言".to_string());
+            return OcrEngine::TryCreateFromUserProfileLanguages().map_err(|_| {
+                "Windows 沒有可用的 OCR 語言，請在「設定 → 時間與語言 → 語言」新增語言".to_string()
+            });
         };
         let langs = OcrEngine::AvailableRecognizerLanguages().map_err(werr)?;
         for lang in &langs {
@@ -279,7 +295,12 @@ mod windows_ocr {
         let (w, h) = img.dimensions();
         let img = if w > max || h > max {
             let k = max as f64 / w.max(h) as f64;
-            imageops::resize(img, (w as f64 * k) as u32, (h as f64 * k) as u32, FilterType::Triangle)
+            imageops::resize(
+                img,
+                (w as f64 * k) as u32,
+                (h as f64 * k) as u32,
+                FilterType::Triangle,
+            )
         } else {
             img.clone()
         };
@@ -293,12 +314,20 @@ mod windows_ocr {
         let writer = DataWriter::new().map_err(werr)?;
         writer.WriteBytes(&bgra).map_err(werr)?;
         let buffer = writer.DetachBuffer().map_err(werr)?;
-        let bitmap =
-            SoftwareBitmap::CreateCopyFromBuffer(&buffer, BitmapPixelFormat::Bgra8, w as i32, h as i32)
-                .map_err(werr)?;
+        let bitmap = SoftwareBitmap::CreateCopyFromBuffer(
+            &buffer,
+            BitmapPixelFormat::Bgra8,
+            w as i32,
+            h as i32,
+        )
+        .map_err(werr)?;
 
         let engine = engine_for(code)?;
-        let result = engine.RecognizeAsync(&bitmap).map_err(werr)?.get().map_err(werr)?;
+        let result = engine
+            .RecognizeAsync(&bitmap)
+            .map_err(werr)?
+            .get()
+            .map_err(werr)?;
 
         let mut out = Vec::new();
         let lines = result.Lines().map_err(werr)?;
@@ -315,7 +344,10 @@ mod tests {
 
     #[test]
     fn removes_spaces_between_cjk_and_noise_lines() {
-        assert_eq!(tidy("古 老 的 鑰 匙\n-,\n\nHello  world"), "古老的鑰匙\nHello world");
+        assert_eq!(
+            tidy("古 老 的 鑰 匙\n-,\n\nHello  world"),
+            "古老的鑰匙\nHello world"
+        );
         assert_eq!(tidy("任務: 找到 燈塔"), "任務:找到燈塔");
     }
 }

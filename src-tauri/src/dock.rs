@@ -38,13 +38,20 @@ pub struct DockState {
 
 impl Default for DockState {
     fn default() -> Self {
-        Self { rects: Mutex::default(), main_on_top: Mutex::new(true) }
+        Self {
+            rects: Mutex::default(),
+            main_on_top: Mutex::new(true),
+        }
     }
 }
 
 /// 主視窗的「置頂」開關
 #[tauri::command]
-pub fn main_set_on_top(app: AppHandle, state: tauri::State<'_, DockState>, on: bool) -> Result<(), String> {
+pub fn main_set_on_top(
+    app: AppHandle,
+    state: tauri::State<'_, DockState>,
+    on: bool,
+) -> Result<(), String> {
     *state.main_on_top.lock().unwrap() = on;
     let w = app.get_webview_window("main").ok_or("找不到主視窗")?;
     w.set_always_on_top(on).map_err(|e| e.to_string())?;
@@ -137,12 +144,14 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         loop {
             thread::sleep(Duration::from_millis(33));
             tick = tick.wrapping_add(1);
-            if tick % 60 == 0 {
+            if tick.is_multiple_of(60) {
                 reassert_on_top(&app); // 約每 2 秒
             }
             // 同一個執行緒也處理遮罩在鎖定模式下的滑鼠偵測
             crate::overlay::poll(&app);
-            let Some(w) = app.get_webview_window("dock") else { break };
+            let Some(w) = app.get_webview_window("dock") else {
+                break;
+            };
             if !w.is_visible().unwrap_or(false) {
                 continue;
             }

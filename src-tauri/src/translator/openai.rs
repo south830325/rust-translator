@@ -22,7 +22,11 @@ impl OpenAi {
             .ok_or_else(|| TranslateError::Config("請填入模型名稱".into()))?
             .to_string();
         let api_key = EngineConfig::get(&cfg.api_key).map(String::from);
-        Ok(Self { base_url, api_key, model })
+        Ok(Self {
+            base_url,
+            api_key,
+            model,
+        })
     }
 }
 

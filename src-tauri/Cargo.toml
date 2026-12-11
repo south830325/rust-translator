@@ -33,3 +33,10 @@ windows = { version = "0.61", features = [
   "Media_Ocr",
   "Storage_Streams",
 ] }
+
+# 正式版（cargo tauri build）的最佳化：執行檔更小、執行更快
+[profile.release]
+lto = true          # 整個程式一起最佳化，移除沒用到的程式碼
+codegen-units = 1   # 單一編譯單元，最佳化更徹底（編譯會慢一點）
+strip = true        # 去掉除錯符號
+opt-level = 3

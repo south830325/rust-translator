@@ -108,6 +108,7 @@ function refreshItems() {
     b.classList.toggle("show", n > 0);
   }
   if (hoverIdx >= 0) showTip(anim[hoverIdx]);
+  kick(); // 狀態改變（例如鎖定、區域數量）後更新一次
 }
 
 // 每個圖示在「未放大」時的中心 y 座標（相對 Dock），放大計算以此為準，避免放大後位置跳動造成抖動
@@ -142,6 +143,7 @@ function frame() {
     a.vel = (a.vel + (t - a.scale) * 0.22) * 0.68;
     a.scale += a.vel;
     if (Math.abs(t - a.scale) > 0.001 || Math.abs(a.vel) > 0.001) moving = true;
+    else { a.scale = t; a.vel = 0; } // 已經停穩，對齊目標值
     const size = BASE * a.scale;
     a.el.style.width = a.el.style.height = size + "px";
     a.el.style.borderRadius = 13 * a.scale + "px";
@@ -157,7 +159,20 @@ function frame() {
     if (hoverIdx >= 0) showTip(anim[hoverIdx]); else tip.hidden = true;
   }
   reportHitRects();
-  requestAnimationFrame(frame);
+  // 閒置時停止動畫迴圈（不再每秒 60 次重算），有滑鼠移動或狀態改變時由 kick() 重新啟動
+  if (moving || pointerY !== null || performance.now() < activeUntil) requestAnimationFrame(frame);
+  else running = false;
+}
+
+let running = false;
+let activeUntil = 0;
+/** 啟動動畫迴圈，並至少持續 ms 毫秒（讓 CSS 收合 / 展開動畫期間的可點擊範圍也會更新） */
+function kick(ms = 400) {
+  activeUntil = Math.max(activeUntil, performance.now() + ms);
+  if (!running) {
+    running = true;
+    requestAnimationFrame(frame);
+  }
 }
 
 function showTip(a) {
@@ -171,6 +186,7 @@ function showTip(a) {
 
 // 滑鼠位置 → pointerY（換算成「未放大的 Dock」座標）
 addEventListener("mousemove", (e) => {
+  kick();
   const r = dock.getBoundingClientRect();
   const inside = e.clientX > r.left - 30 && e.clientY > r.top - 20 && e.clientY < r.bottom + 20 && !document.body.classList.contains("hidden");
   if (!inside) { pointerY = null; return; }
@@ -182,7 +198,7 @@ addEventListener("mousemove", (e) => {
   pointerY = ((e.clientY - itemsTop) / curHeight) * unscaledH;
   cancelHide();
 });
-addEventListener("mouseleave", () => { pointerY = null; scheduleHide(); });
+addEventListener("mouseleave", () => { pointerY = null; scheduleHide(); kick(); });
 
 let lastBaseHeight = 0;
 function rememberBaseHeight() {
@@ -217,13 +233,14 @@ let hideTimer = null;
 function scheduleHide() {
   cancelHide();
   if (!settings.autoHide || !panel.hidden) return;
-  hideTimer = setTimeout(() => document.body.classList.add("hidden"), 700);
+  hideTimer = setTimeout(() => { document.body.classList.add("hidden"); kick(500); }, 700);
 }
 function cancelHide() {
   clearTimeout(hideTimer);
   hideTimer = null;
 }
 function reveal() {
+  kick(500);
   cancelHide();
   document.body.classList.remove("hidden");
 }
@@ -233,6 +250,7 @@ if (TAURI) {
   TAURI.event.listen("dock-pointer", (e) => {
     if (e.payload) reveal();
     else { pointerY = null; scheduleHide(); }
+    kick();
   });
   TAURI.event.listen("overlay-mode", (e) => { overlayMode = e.payload; refreshItems(); });
   TAURI.event.listen("regions-changed", (e) => { regionCount = e.payload.count; refreshItems(); });
@@ -260,6 +278,7 @@ function applySettings() {
 }
 
 function togglePanel(show = panel.hidden) {
+  kick();
   panel.hidden = !show;
   if (show) {
     const gear = anim.find((a) => a.cfg.id === "settings").el.getBoundingClientRect();
@@ -290,4 +309,4 @@ applySettings();
 buildItems();
 rememberBaseHeight();
 if (settings.autoHide) document.body.classList.add("hidden");
-requestAnimationFrame(frame);
+kick(600);
