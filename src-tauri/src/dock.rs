@@ -30,9 +30,51 @@ impl HitRect {
     }
 }
 
-#[derive(Default)]
 pub struct DockState {
     rects: Mutex<Vec<HitRect>>,
+    /// 主視窗是否置頂（使用者可以在主視窗切換）
+    main_on_top: Mutex<bool>,
+}
+
+impl Default for DockState {
+    fn default() -> Self {
+        Self { rects: Mutex::default(), main_on_top: Mutex::new(true) }
+    }
+}
+
+/// 主視窗的「置頂」開關
+#[tauri::command]
+pub fn main_set_on_top(app: AppHandle, state: tauri::State<'_, DockState>, on: bool) -> Result<(), String> {
+    *state.main_on_top.lock().unwrap() = on;
+    let w = app.get_webview_window("main").ok_or("找不到主視窗")?;
+    w.set_always_on_top(on).map_err(|e| e.to_string())?;
+    raise(&app);
+    Ok(())
+}
+
+/// 重新宣告置頂：其他也設定成「永遠在最上層」的程式（例如部分遊戲、工具）
+/// 被打開後可能蓋過我們，這裡把自己的視窗拉回最前面。
+/// 順序很重要：主視窗 → 遮罩 → Dock，越後面越上層，Dock 永遠在最上面。
+fn reassert_on_top(app: &AppHandle) {
+    let visible = |label: &str| {
+        app.get_webview_window(label)
+            .filter(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
+    };
+    let main_on_top = app
+        .try_state::<DockState>()
+        .map(|s| *s.main_on_top.lock().unwrap())
+        .unwrap_or(true);
+    if main_on_top {
+        if let Some(w) = visible("main") {
+            let _ = w.set_always_on_top(true);
+        }
+    }
+    if let Some(w) = visible("overlay") {
+        let _ = w.set_always_on_top(true);
+    }
+    if let Some(w) = visible("dock") {
+        let _ = w.set_always_on_top(true);
+    }
 }
 
 #[tauri::command]
@@ -91,8 +133,13 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     let app = app.clone();
     thread::spawn(move || {
         let mut inside_prev: Option<bool> = None;
+        let mut tick: u32 = 0;
         loop {
             thread::sleep(Duration::from_millis(33));
+            tick = tick.wrapping_add(1);
+            if tick % 60 == 0 {
+                reassert_on_top(&app); // 約每 2 秒
+            }
             // 同一個執行緒也處理遮罩在鎖定模式下的滑鼠偵測
             crate::overlay::poll(&app);
             let Some(w) = app.get_webview_window("dock") else { break };

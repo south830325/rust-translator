@@ -57,6 +57,7 @@ pub fn run() {
             ocr::capture_excludes_overlay,
             dock::dock_set_hit_rects,
             dock::main_show,
+            dock::main_set_on_top,
             dock::app_exit
         ])
         .manage(overlay::OverlayState::default())
@@ -70,8 +71,8 @@ pub fn run() {
                 api.prevent_close();
                 let _ = window.hide();
             }
-            // 點了遮罩（例如標籤上的「解鎖」）會讓遮罩跑到最前面，馬上把 Dock 拉回最上層
-            tauri::WindowEvent::Focused(true) if window.label() == "overlay" => {
+            // 點了主視窗或遮罩會讓它跑到最前面（可能蓋住 Dock），馬上把 Dock 拉回最上層
+            tauri::WindowEvent::Focused(true) if matches!(window.label(), "overlay" | "main") => {
                 dock::raise(window.app_handle());
             }
             _ => {}

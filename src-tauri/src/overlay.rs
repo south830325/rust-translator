@@ -127,10 +127,8 @@ pub fn overlay_show(app: AppHandle, edit: bool) -> Result<(), String> {
     if !w.is_visible().map_err(err)? {
         cover_screen(&w).map_err(err)?;
     }
-    // 編輯模式：遮罩不置頂（它是目前的作用中視窗，本來就在遊戲上面），
-    //   這樣永遠置頂的 Dock 才不會被遮罩蓋住、仍然可以點。
-    // 鎖定模式：遮罩要置頂，點了底下的遊戲之後才不會被蓋過去。
-    w.set_always_on_top(!edit).map_err(err)?;
+    // 編輯與鎖定模式都置頂，開其他程式也不會蓋住遮罩
+    w.set_always_on_top(true).map_err(err)?;
     // 先顯示再設定點擊穿透：Linux 上對尚未顯示的視窗設定穿透會當掉
     w.show().map_err(err)?;
     w.set_ignore_cursor_events(!edit).map_err(err)?;

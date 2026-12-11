@@ -175,6 +175,20 @@ $("wbHide").addEventListener("click", () => overlayCall("overlay_hide"));
 $("wbRefresh").addEventListener("click", () => window.__TAURI__.event.emit("ocr-refresh-all"));
 $("ocrEngine").addEventListener("change", save);
 
+// ---------- 視窗置頂（預設開啟）----------
+function applyPin() {
+  const on = store.pinMain ?? true;
+  $("pinBtn").classList.toggle("active", on);
+  $("pinBtn").title = on ? "已置頂：不會被其他程式蓋住（按一下取消）" : "未置頂（按一下讓視窗永遠在最上層）";
+  invoke("main_set_on_top", { on }).catch((err) => setStatus(String(err), true));
+}
+$("pinBtn").addEventListener("click", () => {
+  store.pinMain = !(store.pinMain ?? true);
+  save();
+  applyPin();
+});
+applyPin();
+
 // ---------- 啟動 ----------
 (async function init() {
   engines = await invoke("list_engines");
