@@ -36,6 +36,11 @@ body:not(.edit) .region { outline: none; }
 /* 標籤平時隱藏：滑鼠在區域上、選取中、或勾選「常駐標籤」時才顯示 */
 .label { opacity: 0; transition: opacity .12s; display: flex; align-items: center; gap: 2px; }
 body.edit .region:hover .label, .region.selected .label, .region.hover .label, body.pin-labels .label { opacity: 1; }
+.label .num { font-weight: 700; margin-right: 6px; padding-right: 6px; border-right: 1px solid rgba(0,0,0,.35); }
+.label .nm { overflow: hidden; text-overflow: ellipsis; }
+/* 改名中：標籤可以超出區域寬度，輸入框不會被切掉 */
+.label.editing { max-width: none; overflow: visible; opacity: 1; z-index: 5; }
+.label .nm-input { font: inherit; color: #111; border: 1px solid #2563eb; border-radius: 3px; padding: 0 4px; outline: none; background: #fff; min-width: 4em; }
 .label .grip { display: none; margin-right: 4px; color: #555; cursor: move; }
 .label .unlock {
   display: none; margin-left: 8px; padding: 0 7px; font: inherit; font-size: 12px; line-height: 18px;
@@ -113,7 +118,13 @@ kbd { font: inherit; font-size: 11px; opacity: .75; }
 #regionbar[hidden] { display: none; }
 #regionbar label { display: flex; align-items: center; gap: 6px; }
 #regionbar .sep { width: 1px; height: 18px; background: rgba(255,255,255,.18); }
-#regionbar .rb-name { font-weight: 600; }
+#regionbar .rb-name { display: flex; align-items: center; gap: 6px; }
+#regionbar .rb-num { font-weight: 700; padding: 3px 7px; border-radius: 6px; background: rgba(255,255,255,.12); }
+#rbNameInput {
+  width: 120px; font: inherit; color: #fff; background: #3a3d44;
+  border: 1px solid rgba(255,255,255,.15); border-radius: 6px; padding: 3px 8px; outline: none;
+}
+#rbNameInput:focus { border-color: #60a5fa; }
 #regionbar select, #regionbar button {
   font: inherit; color: #fff; background-color: #3a3d44;
   border: 1px solid rgba(255,255,255,.15); border-radius: 6px; padding: 3px 8px; cursor: pointer;

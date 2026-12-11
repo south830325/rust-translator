@@ -107,7 +107,9 @@ function render() {
 
     const label = document.createElement("div");
     label.className = "label";
-    label.innerHTML = `<span class="grip" title="拖曳移動">⠿</span><span class="${dotClass(r)}"></span>${pad(i)} - ${escapeHtml(r.name)}`;
+    label.dataset.id = r.id;
+    label.innerHTML = `<span class="grip" title="拖曳移動">⠿</span><span class="${dotClass(r)}"></span>` +
+      `<span class="num" title="編號（不能修改）">${pad(i)}</span><span class="nm" title="雙擊修改名稱">${escapeHtml(r.name)}</span>`;
     // 鎖定模式才顯示的「解鎖」按鈕：回到編輯模式
     const unlock = document.createElement("button");
     unlock.className = "unlock";
@@ -116,7 +118,6 @@ function render() {
     unlock.addEventListener("pointerdown", (e) => e.stopPropagation());
     unlock.addEventListener("click", () => invoke("overlay_show", { edit: true }));
     label.appendChild(unlock);
-    label.addEventListener("dblclick", (e) => { e.stopPropagation(); rename(r, label, i); });
     el.appendChild(label);
 
     // 沒有關閉按鈕：選取區域後按 Delete（或 Backspace）刪除
@@ -151,7 +152,9 @@ function syncControls() {
   $("regionbar").hidden = !r;
   if (r) {
     const i = state.regions.indexOf(r);
-    $("rbName").textContent = `${pad(i)} - ${r.name}`;
+    $("rbNum").textContent = pad(i);
+    // 正在輸入時不要覆寫，以免游標跳掉
+    if (document.activeElement !== $("rbNameInput")) $("rbNameInput").value = r.name;
     $("rbRefresh").value = String(r.refresh);
     $("rbLang").value = r.ocrLang;
     $("rbFont").value = String(r.fontSize);
@@ -169,15 +172,23 @@ function removeRegion(id) {
   persist();
 }
 
-function rename(r, label, i) {
+// 改名：只有名稱變成輸入框，前面的編號保持不變
+function rename(r, label) {
+  const nm = label.querySelector(".nm");
+  if (!nm) return;
   const input = document.createElement("input");
+  input.className = "nm-input";
   input.value = r.name;
-  label.textContent = `${pad(i)} - `;
-  label.appendChild(input);
+  input.maxLength = 40;
+  const fit = () => (input.style.width = Math.max(4, [...input.value].length + 2) + "em");
+  fit();
+  input.addEventListener("input", fit);
+  nm.replaceWith(input);
+  label.classList.add("editing");
   input.focus();
   input.select();
   const finish = (ok) => {
-    if (ok && input.value.trim()) r.name = input.value.trim();
+    if (ok && input.value.trim()) r.name = input.value.trim(); // 清空 = 保留原本的名稱
     render();
     persist();
   };
@@ -265,8 +276,10 @@ stage.addEventListener("pointerdown", (e) => {
 
   if (regionEl) {
     const r = state.regions.find((x) => x.id === regionEl.dataset.id);
-    state.selected = r.id;
-    render();
+    if (state.selected !== r.id) {
+      state.selected = r.id;
+      render();
+    }
     const o = { ...r };
     const dir = e.target.classList.contains("handle") ? e.target.dataset.dir : null;
 
@@ -326,6 +339,15 @@ stage.addEventListener("pointerdown", (e) => {
   };
   addEventListener("pointermove", onMove);
   addEventListener("pointerup", up);
+});
+
+stage.addEventListener("dblclick", (e) => {
+  if (mode !== "edit") return;
+  const label = document.elementFromPoint(e.clientX, e.clientY)?.closest(".label");
+  const r = label && state.regions.find((x) => x.id === label.dataset.id);
+  if (!r) return;
+  e.stopPropagation();
+  rename(r, label);
 });
 
 // ---------- 工具列：顏色、透明度 ----------
@@ -397,6 +419,20 @@ $("rbLang").addEventListener("change", (e) => {
   const r = selected();
   if (r) { rt(r.id).key = ""; if (r.refresh !== 0) enqueue(r); }
 });
+$("rbNameInput").addEventListener("input", (e) => {
+  const r = selected();
+  const v = e.target.value.trim();
+  if (!r || !v) return;
+  r.name = v;
+  const nm = stage.querySelector(`.region[data-id="${r.id}"] .nm`);
+  if (nm) nm.textContent = v; // 標籤即時更新
+  persist();
+});
+$("rbNameInput").addEventListener("change", (e) => {
+  const r = selected();
+  if (r && !e.target.value.trim()) e.target.value = r.name; // 清空就恢復原名
+});
+$("rbNameInput").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === "Escape") e.target.blur(); });
 $("rbFont").addEventListener("change", (e) => setOnSelected({ fontSize: Number(e.target.value) }));
 $("rbOriginal").addEventListener("change", (e) => setOnSelected({ showOriginal: e.target.checked }));
 $("rbRun").addEventListener("click", () => {
