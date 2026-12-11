@@ -25,7 +25,7 @@ pub struct HitRect {
 }
 
 impl HitRect {
-    fn contains(&self, px: f64, py: f64) -> bool {
+    pub fn contains(&self, px: f64, py: f64) -> bool {
         px >= self.x && px <= self.x + self.w && py >= self.y && py <= self.y + self.h
     }
 }
@@ -93,6 +93,8 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         let mut inside_prev: Option<bool> = None;
         loop {
             thread::sleep(Duration::from_millis(33));
+            // 同一個執行緒也處理遮罩在鎖定模式下的滑鼠偵測
+            crate::overlay::poll(&app);
             let Some(w) = app.get_webview_window("dock") else { break };
             if !w.is_visible().unwrap_or(false) {
                 continue;

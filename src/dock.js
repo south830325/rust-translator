@@ -32,6 +32,7 @@ const ICON = {
   translate: '<path d="M4 5h8M8 3v2M5.5 5c.8 3 3 5.5 6 7M10.5 5c-.8 3.2-3 6-6.5 8"/><path d="M13 21l4-9 4 9M14.5 18h5"/>',
   areas: '<rect x="3" y="3" width="18" height="18" rx="2" stroke-dasharray="3 2.5"/><path d="M12 8v8M8 12h8"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  unlock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   eyeOff: '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
@@ -46,9 +47,13 @@ const ITEMS = [
   { id: "areas", color: "g-orange", label: "編輯工作區域", icon: () => ICON.areas,
     active: () => overlayMode === "edit", badge: () => regionCount,
     run: () => invoke("overlay_show", { edit: true }) },
-  { id: "lock", color: "g-green", label: "鎖定顯示", hint: "滑鼠可穿透", icon: () => ICON.lock,
+  // 鎖頭是開關：未鎖定 → 鎖定；已鎖定 → 解除鎖定（回到編輯模式）
+  { id: "lock", color: "g-green",
+    label: () => (overlayMode === "locked" ? "解除鎖定" : "鎖定顯示"),
+    hint: () => (overlayMode === "locked" ? "回到編輯模式" : "滑鼠可穿透"),
+    icon: () => (overlayMode === "locked" ? ICON.lock : ICON.unlock),
     active: () => overlayMode === "locked",
-    run: () => invoke("overlay_show", { edit: false }) },
+    run: () => invoke("overlay_show", { edit: overlayMode === "locked" }) },
   { id: "toggle", color: "g-purple",
     label: () => (overlayMode === "hidden" ? "顯示遮罩" : "隱藏遮罩"),
     icon: () => (overlayMode === "hidden" ? ICON.eyeOff : ICON.eye),
@@ -155,7 +160,7 @@ function frame() {
 
 function showTip(a) {
   const r = a.el.getBoundingClientRect();
-  const hint = a.cfg.hint ? `<small>${a.cfg.hint}</small>` : "";
+  const hint = a.cfg.hint ? `<small>${val(a.cfg.hint)}</small>` : "";
   tip.innerHTML = val(a.cfg.label) + hint;
   tip.hidden = false;
   tip.style.top = r.top + r.height / 2 + "px";

@@ -29,7 +29,7 @@ const saved = JSON.parse(localStorage.getItem("workAreas") || "{}");
 const state = {
   regions: (saved.regions ?? []).map((r) => ({ ...BASE_DEFAULTS, ...r })),
   defaults: { ...BASE_DEFAULTS, ...saved.defaults },
-  showLabels: saved.showLabels ?? true,
+  pinLabels: saved.pinLabels ?? false, // false：標籤平時隱藏，滑鼠移進區域才顯示
   selected: null,
   nextName: saved.nextName ?? 1,
 };
@@ -43,8 +43,8 @@ const rt = (id) => {
 };
 
 function persist() {
-  const { regions, defaults, showLabels, nextName } = state;
-  localStorage.setItem("workAreas", JSON.stringify({ regions, defaults, showLabels, nextName }));
+  const { regions, defaults, pinLabels, nextName } = state;
+  localStorage.setItem("workAreas", JSON.stringify({ regions, defaults, pinLabels, nextName }));
   emit("regions-changed", { count: regions.length });
 }
 
@@ -91,7 +91,7 @@ function render() {
   stage.innerHTML = "";
   state.regions.forEach((r, i) => {
     const el = document.createElement("div");
-    el.className = "region" + (r.id === state.selected ? " selected" : "");
+    el.className = "region" + (r.id === state.selected ? " selected" : "") + (r.id === hoverId ? " hover" : "");
     el.dataset.id = r.id;
     Object.assign(el.style, {
       left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px",
@@ -106,7 +106,15 @@ function render() {
 
     const label = document.createElement("div");
     label.className = "label";
-    label.innerHTML = `<span class="${dotClass(r)}"></span>${pad(i)} - ${escapeHtml(r.name)}`;
+    label.innerHTML = `<span class="grip" title="拖曳移動">⠿</span><span class="${dotClass(r)}"></span>${pad(i)} - ${escapeHtml(r.name)}`;
+    // 鎖定模式才顯示的「解鎖」按鈕：回到編輯模式
+    const unlock = document.createElement("button");
+    unlock.className = "unlock";
+    unlock.textContent = "解鎖";
+    unlock.title = "解除鎖定，回到編輯模式";
+    unlock.addEventListener("pointerdown", (e) => e.stopPropagation());
+    unlock.addEventListener("click", () => invoke("overlay_show", { edit: true }));
+    label.appendChild(unlock);
     label.addEventListener("dblclick", (e) => { e.stopPropagation(); rename(r, label, i); });
     el.appendChild(label);
 
@@ -131,8 +139,9 @@ function render() {
   $("count").textContent = count;
   $("count").parentElement.classList.toggle("full", count >= MAX);
   $("hint").hidden = count > 0;
-  document.body.classList.toggle("hide-labels", !state.showLabels);
-  $("labels").checked = state.showLabels;
+  document.body.classList.toggle("pin-labels", state.pinLabels);
+  $("labels").checked = state.pinLabels;
+  reportHit();
   syncControls();
 }
 
@@ -197,8 +206,62 @@ function toast(msg) {
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 // ---------- 滑鼠：拉出新區域 / 移動 / 縮放 ----------
+// ---------- 鎖定模式：滑鼠在哪個區域、哪裡可以點，回報給 Rust ----------
+let hoverId = null;
+let dragging = false;
+
+function reportHit() {
+  const regions = state.regions.map(({ id, x, y, w, h }) => ({ id, x, y, w, h }));
+  let interactive = [];
+  if (dragging) {
+    interactive = [{ x: 0, y: 0, w: innerWidth, h: innerHeight }]; // 拖曳中整個畫面都接收滑鼠，避免拖到一半斷掉
+  } else if (hoverId) {
+    const lab = stage.querySelector(`.region[data-id="${hoverId}"] .label`);
+    if (lab) {
+      const b = lab.getBoundingClientRect();
+      interactive = [{ x: b.left - 4, y: b.top - 4, w: b.width + 8, h: b.height + 8 }];
+    }
+  }
+  invoke("overlay_set_hit", { regions, interactive }).catch(() => {});
+}
+
+function setHover(id) {
+  if (id === hoverId) return;
+  hoverId = id;
+  for (const el of stage.querySelectorAll(".region")) el.classList.toggle("hover", el.dataset.id === id);
+  reportHit();
+}
+
+// 鎖定模式下拖曳標籤 = 移動區域
+function lockedDrag(e) {
+  const regionEl = e.target.closest(".region");
+  if (!regionEl || !e.target.closest(".label")) return;
+  e.preventDefault();
+  const r = state.regions.find((x) => x.id === regionEl.dataset.id);
+  const o = { ...r }, sx = e.clientX, sy = e.clientY;
+  dragging = true;
+  reportHit();
+  const move = (ev) => {
+    r.x = clamp(o.x + ev.clientX - sx, 0, innerWidth - o.w);
+    r.y = clamp(o.y + ev.clientY - sy, 0, innerHeight - o.h);
+    regionEl.style.left = r.x + "px";
+    regionEl.style.top = r.y + "px";
+  };
+  const up = () => {
+    removeEventListener("pointermove", move);
+    removeEventListener("pointerup", up);
+    dragging = false;
+    persist();
+    render();
+  };
+  addEventListener("pointermove", move);
+  addEventListener("pointerup", up);
+}
+
 stage.addEventListener("pointerdown", (e) => {
-  if (mode !== "edit" || e.button !== 0) return;
+  if (e.button !== 0) return;
+  if (mode === "locked") return lockedDrag(e);
+  if (mode !== "edit") return;
   const W = innerWidth, H = innerHeight;
   const regionEl = e.target.closest(".region");
   const startX = e.clientX, startY = e.clientY;
@@ -295,7 +358,7 @@ $("applyAll").addEventListener("click", () => {
 });
 
 $("labels").addEventListener("change", (e) => {
-  state.showLabels = e.target.checked;
+  state.pinLabels = e.target.checked;
   render();
   persist();
 });
@@ -479,6 +542,7 @@ function setMode(m) {
   mode = m;
   document.body.classList.toggle("edit", m === "edit");
   if (m !== "edit") state.selected = null;
+  hoverId = null;
   render();
 }
 
@@ -486,6 +550,7 @@ function setMode(m) {
   $("max").textContent = MAX;
   if (TAURI) {
     TAURI.event.listen("overlay-mode", (e) => setMode(e.payload));
+    TAURI.event.listen("overlay-hover", (e) => setHover(e.payload));
     TAURI.event.listen("ocr-captured", () => document.body.classList.remove("capturing"));
     // 主視窗的「全部刷新」
     TAURI.event.listen("ocr-refresh-all", () => {

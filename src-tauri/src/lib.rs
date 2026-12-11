@@ -4,6 +4,7 @@ mod overlay;
 mod translator;
 
 use serde::Deserialize;
+use tauri::Manager;
 use translator::{EngineConfig, EngineInfo, TranslateResult};
 
 /// 前端傳進來的翻譯請求
@@ -50,6 +51,7 @@ pub fn run() {
             translate,
             overlay::overlay_show,
             overlay::overlay_hide,
+            overlay::overlay_set_hit,
             ocr::ocr_region,
             ocr::list_ocr_engines,
             ocr::capture_excludes_overlay,
@@ -57,18 +59,22 @@ pub fn run() {
             dock::main_show,
             dock::app_exit
         ])
+        .manage(overlay::OverlayState::default())
         .setup(|app| {
             dock::init(app.handle())?;
             Ok(())
         })
         // 關閉主視窗時只是隱藏：程式繼續在右側 Dock 執行，從 Dock 的「結束」離開
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "main" {
-                    api.prevent_close();
-                    let _ = window.hide();
-                }
+        .on_window_event(|window, event| match event {
+            tauri::WindowEvent::CloseRequested { api, .. } if window.label() == "main" => {
+                api.prevent_close();
+                let _ = window.hide();
             }
+            // 點了遮罩（例如標籤上的「解鎖」）會讓遮罩跑到最前面，馬上把 Dock 拉回最上層
+            tauri::WindowEvent::Focused(true) if window.label() == "overlay" => {
+                dock::raise(window.app_handle());
+            }
+            _ => {}
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

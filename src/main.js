@@ -154,7 +154,10 @@ function showMode(mode) {
   const pill = $("wbMode");
   pill.textContent = MODE_TEXT[mode] ?? mode;
   pill.className = "pill " + mode;
+  overlayMode = mode;
+  $("wbLock").textContent = mode === "locked" ? "解除鎖定" : "鎖定顯示";
 }
+let overlayMode = "hidden";
 
 // 兩個視窗同源，可直接讀遮罩存的資料
 showCount((JSON.parse(localStorage.getItem("workAreas") || "{}").regions ?? []).length);
@@ -166,7 +169,8 @@ listen("overlay-mode", (e) => showMode(e.payload));
 const overlayCall = (cmd, args) =>
   invoke(cmd, args).catch((err) => setStatus(String(err), true));
 $("wbEdit").addEventListener("click", () => overlayCall("overlay_show", { edit: true }));
-$("wbLock").addEventListener("click", () => overlayCall("overlay_show", { edit: false }));
+// 鎖定是開關：已鎖定時再按一次 = 解除鎖定（回到編輯模式）
+$("wbLock").addEventListener("click", () => overlayCall("overlay_show", { edit: overlayMode === "locked" }));
 $("wbHide").addEventListener("click", () => overlayCall("overlay_hide"));
 $("wbRefresh").addEventListener("click", () => window.__TAURI__.event.emit("ocr-refresh-all"));
 $("ocrEngine").addEventListener("change", save);
