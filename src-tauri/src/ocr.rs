@@ -218,6 +218,47 @@ pub async fn ocr_install_languages(
     }
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProbeRequest {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    view_w: f64,
+    view_h: f64,
+}
+
+/// 擷取一小塊螢幕，回傳平均顏色 [r, g, b]。
+/// 前端用來自我檢查：在遮罩上畫一個洋紅色小方塊，如果擷取得到洋紅色，
+/// 代表「擷取時略過遮罩」在這台電腦上沒有作用，就改用「擷取前暫時隱藏」。
+#[tauri::command]
+pub async fn capture_probe(app: AppHandle, req: ProbeRequest) -> Result<[u8; 3], String> {
+    let overlay = app.get_webview_window("overlay").ok_or("找不到遮罩視窗")?;
+    let pos = overlay.outer_position().map_err(|e| e.to_string())?;
+    let scale = overlay.scale_factor().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let img = capture_rect(
+            [req.x, req.y, req.w, req.h],
+            req.view_w,
+            req.view_h,
+            pos.x,
+            pos.y,
+            scale,
+        )?;
+        let n = (img.width() * img.height()).max(1) as u64;
+        let mut sum = [0u64; 3];
+        for p in img.pixels() {
+            for (i, s) in sum.iter_mut().enumerate() {
+                *s += p.0[i] as u64;
+            }
+        }
+        Ok(sum.map(|s| (s / n) as u8))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// 擷取螢幕時是否會自動略過遮罩視窗。
 /// Windows 10 2004+ 透過 content protection（WDA_EXCLUDEFROMCAPTURE）可以；
 /// 其他平台回傳 false，前端會在擷取前短暫隱藏遮罩內容。
@@ -270,17 +311,37 @@ fn find_monitor(px: i32, py: i32, scale: f64) -> Result<Monitor, String> {
 }
 
 fn capture(req: &OcrRequest, px: i32, py: i32, scale: f64) -> Result<RgbaImage, String> {
+    capture_rect(
+        [req.x, req.y, req.w, req.h],
+        req.view_w,
+        req.view_h,
+        px,
+        py,
+        scale,
+    )
+}
+
+/// rect = [x, y, w, h]（遮罩頁面的 CSS 像素）
+fn capture_rect(
+    rect: [f64; 4],
+    view_w: f64,
+    view_h: f64,
+    px: i32,
+    py: i32,
+    scale: f64,
+) -> Result<RgbaImage, String> {
+    let [rx, ry, rw, rh] = rect;
     let m = find_monitor(px, py, scale)?;
     let mw = m.width().map_err(|e| e.to_string())?;
     let mh = m.height().map_err(|e| e.to_string())?;
 
     // 遮罩蓋滿整個螢幕，所以「螢幕座標 = CSS 座標 × (螢幕寬 / 頁面寬)」，各平台通用
-    let kx = mw as f64 / req.view_w;
-    let ky = mh as f64 / req.view_h;
-    let x = ((req.x * kx).round().max(0.0) as u32).min(mw.saturating_sub(1));
-    let y = ((req.y * ky).round().max(0.0) as u32).min(mh.saturating_sub(1));
-    let w = ((req.w * kx).round() as u32).min(mw - x);
-    let h = ((req.h * ky).round() as u32).min(mh - y);
+    let kx = mw as f64 / view_w;
+    let ky = mh as f64 / view_h;
+    let x = ((rx * kx).round().max(0.0) as u32).min(mw.saturating_sub(1));
+    let y = ((ry * ky).round().max(0.0) as u32).min(mh.saturating_sub(1));
+    let w = ((rw * kx).round() as u32).min(mw - x);
+    let h = ((rh * ky).round() as u32).min(mh - y);
     if w < 4 || h < 4 {
         return Err("區域太小".into());
     }

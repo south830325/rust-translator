@@ -57,6 +57,7 @@ pub fn run() {
             ocr::ocr_region,
             ocr::list_ocr_engines,
             ocr::capture_excludes_overlay,
+            ocr::capture_probe,
             ocr::ocr_language_status,
             ocr::ocr_install_languages,
             dock::dock_set_hit_rects,

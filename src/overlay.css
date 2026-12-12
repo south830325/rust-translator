@@ -151,9 +151,11 @@ body.pin-labels .result { padding-top: 34px; }
 @keyframes blink { to { opacity: .3; } }
 
 /* 不支援「擷取時排除遮罩」的平台，擷取瞬間隱藏內容 */
-body.capturing #stage, body.capturing #toolbar, body.capturing #regionbar,
-body.capturing #workFrame, body.capturing #workTag { visibility: hidden; }
-body.capturing { background: transparent !important; }
+/* 擷取瞬間：只隱藏和擷取範圍重疊的東西（不是整個遮罩），閃爍降到最低 */
+.cap-hide { visibility: hidden !important; }
+body.cap-bg { background: transparent !important; }
+/* 自我檢查用的洋紅色小方塊（只出現一瞬間） */
+#probe { position: fixed; left: 0; top: 0; width: 16px; height: 16px; background: #ff00ff; z-index: 99; pointer-events: none; }
 
 /* 下拉選單改用自訂外觀，避免系統主題把文字畫成淺色底淺色字 */
 #regionbar select {
@@ -190,4 +192,3 @@ body.at-edge #workFrame, body.at-edge #workTag { opacity: 1; }
   position: absolute; left: 4px; bottom: 4px; max-width: calc(100% - 8px); padding: 2px 6px; border-radius: 4px;
   background: rgba(127, 29, 29, .9); color: #fee2e2; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-body.capturing .inplace { visibility: hidden; }

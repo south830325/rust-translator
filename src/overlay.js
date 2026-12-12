@@ -531,6 +531,49 @@ function mainSettings() {
 const nextFrame = () => new Promise((res) => requestAnimationFrame(() => res()));
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 
+// ---------- 擷取時不要拍到自己的遮罩和譯文 ----------
+let restoreCapture = null;
+function hideForCapture(req) {
+  const R = { l: req.x, t: req.y, r: req.x + req.w, b: req.y + req.h };
+  const hits = (el) => {
+    if (!el || el.hidden) return false;
+    const b = el.getBoundingClientRect();
+    return b.width > 0 && b.left < R.r && b.right > R.l && b.top < R.b && b.bottom > R.t;
+  };
+  const els = [...stage.querySelectorAll(".region"), $("toolbar"), $("regionbar"), $("workTag")].filter(hits);
+  // 「工作中」邊框貼著螢幕邊緣：區域碰到邊緣時也要藏
+  const nearEdge = R.l < 4 || R.t < 4 || R.r > innerWidth - 4 || R.b > innerHeight - 4;
+  if (nearEdge && document.body.classList.contains("at-edge")) els.push($("workFrame"));
+  for (const el of els) el.classList.add("cap-hide");
+  document.body.classList.add("cap-bg");
+  restoreCapture = () => {
+    for (const el of els) el.classList.remove("cap-hide");
+    document.body.classList.remove("cap-bg");
+    restoreCapture = null;
+  };
+}
+
+// 自我檢查：Windows 的「擷取時略過遮罩」在某些情況（例如滑鼠穿透改變了視窗樣式）可能沒作用。
+// 在角落畫一個洋紅色小方塊，擷取看看：拍得到洋紅色 = 沒作用，之後改用「擷取前暫時隱藏」。
+const exclusionOk = {}; // 模式 → true / false
+async function verifyExclusion(m) {
+  if (!TAURI || !excludesOverlay || m === "hidden") return;
+  const probe = document.createElement("div");
+  probe.id = "probe";
+  document.body.appendChild(probe);
+  await nextFrame(); await nextFrame(); await sleep(80);
+  try {
+    const [r, g, b] = await invoke("capture_probe", {
+      req: { x: 3, y: 3, w: 10, h: 10, viewW: innerWidth, viewH: innerHeight },
+    });
+    exclusionOk[m] = !(r > 170 && g < 100 && b > 170);
+  } catch (e) {
+    exclusionOk[m] = false; // 檢查失敗就保守一點，改用隱藏
+  } finally {
+    probe.remove();
+  }
+}
+
 async function recognize(r) {
   const s = mainSettings();
   const lang = r.ocrLang === "follow" ? s.source : r.ocrLang;
@@ -540,16 +583,19 @@ async function recognize(r) {
     lang, engine: s.ocrEngine,
   };
 
-  // 不支援排除遮罩的平台：擷取瞬間把遮罩內容藏起來，擷取完（ocr-captured）馬上恢復
-  if (!excludesOverlay) {
-    document.body.classList.add("capturing");
-    await nextFrame(); await nextFrame(); await sleep(120);
+  // 擷取時沒辦法自動略過遮罩（Linux / macOS，或自我檢查發現 Windows 上沒作用）：
+  // 擷取瞬間只把「這個區域範圍內」的遮罩內容藏起來，擷取完（ocr-captured）馬上恢復
+  const needHide = !excludesOverlay || exclusionOk[mode] === false;
+  if (needHide) {
+    hideForCapture(req);
+    await nextFrame(); await nextFrame();
+    await sleep(excludesOverlay ? 70 : 120);
   }
   let out;
   try {
     out = await invoke("ocr_region", { req }); // { text, lines: [{ text, x, y, w, h, bg, fg }] }
   } finally {
-    document.body.classList.remove("capturing");
+    restoreCapture?.();
   }
   return { text: out.text.trim(), lines: out.lines || [], lang, s };
 }
@@ -560,11 +606,16 @@ async function runRegion(r) {
     const { text, lines, lang, s } = await recognize(r);
     x.error = "";
     if (!text) {
-      Object.assign(x, { text: "", lines: [], lineTrans: null, translated: "", key: "" });
+      // 偶爾一次辨識不到（例如畫面正在動畫）不要馬上清掉譯文，連續 2 次才清
+      x.emptyCount = (x.emptyCount || 0) + 1;
+      if ((x.lineTrans || x.translated) && x.emptyCount < 2) return;
+      Object.assign(x, { text: "", lines: [], lineTrans: null, translated: "", key: "", emptyCount: 0 });
       return;
     }
-    // 文字和翻譯設定都沒變 → 不重複翻譯（省 API 額度），但位置可能變了，要更新
-    const key = [text, lang, s.target, s.engine].join("|");
+    x.emptyCount = 0;
+    // 文字和翻譯設定都沒變 → 不重複翻譯（省 API 額度），但位置可能變了，要更新。
+    // 比對時忽略空白差異，OCR 偶爾多一個少一個空白不會造成重新翻譯
+    const key = [text.replace(/\s+/g, ""), lang, s.target, s.engine].join("|");
     x.text = text;
     if (key === x.key) {
       if (x.lineTrans && lines.length === x.lineTrans.length) x.lines = lines;
@@ -743,6 +794,8 @@ function setMode(m) {
   document.body.classList.toggle("edit", m === "edit");
   if (m !== "edit") state.selected = null;
   if (m === "edit") refreshLangMarks();
+  // 模式改變時視窗樣式也會變（滑鼠穿透），重新檢查一次擷取是否會略過遮罩；排進佇列，不和辨識同時進行
+  if (m !== "hidden") queue = queue.then(() => verifyExclusion(m));
   hoverId = null;
   render();
 }
@@ -754,7 +807,7 @@ function setMode(m) {
     TAURI.event.listen("overlay-hover", (e) => setHover(e.payload));
     TAURI.event.listen("overlay-edge", (e) => setEdge(e.payload));
     TAURI.event.listen("ocr-langs-changed", refreshLangMarks);
-    TAURI.event.listen("ocr-captured", () => document.body.classList.remove("capturing"));
+    TAURI.event.listen("ocr-captured", () => restoreCapture?.());
     // 主視窗的「全部刷新」
     TAURI.event.listen("ocr-refresh-all", () => {
       for (const r of state.regions) {

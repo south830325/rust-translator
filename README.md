@@ -142,7 +142,7 @@ Dock 的拼圖圖示可以安裝自訂插件（一個 `.js` 檔），擴充 Dock
   - 也可以自己用系統管理員 PowerShell 安裝，例如日文：`Add-WindowsCapability -Online -Name "Language.OCR~~~ja-JP~0.0.1.0"`
 - **Tesseract**（所有平台）：需另外安裝。Windows 可用 UB Mannheim 的安裝包（預設裝在 `C:\Program Files\Tesseract-OCR`，程式會自動找到），並勾選需要的語言資料（chi_tra、jpn…）。
 
-**遮罩不會被擷取到**：遮罩視窗開啟了 content protection。在 Windows 10 2004 以後，螢幕擷取會直接略過遮罩，所以遮罩和譯文不會干擾辨識。副作用是：你用截圖工具或錄影時也看不到遮罩。其他平台（macOS、Linux）會在擷取瞬間短暫隱藏遮罩內容，可能會有輕微閃爍。
+**遮罩不會被擷取到**：遮罩視窗開啟了 content protection，Windows 10 2004 以後擷取螢幕會直接略過遮罩。但視窗樣式改變（例如鎖定後的滑鼠穿透）時這個設定可能失效，所以每次切換模式，程式會在角落畫一個洋紅色小方塊、擷取看看：拍得到就代表沒作用，自動改成「擷取前一瞬間隱藏這個區域的譯文」，避免把自己的譯文當成原文辨識。Linux、macOS 一律用隱藏的方式。一次辨識不到文字不會馬上清掉譯文，連續 2 次才清。
 
 區域資料存在本機（localStorage 的 `workAreas`），座標是相對於遮罩所在螢幕的 CSS 像素。上限 20 個在 `overlay.js` 的 `MAX` 常數修改。
 
