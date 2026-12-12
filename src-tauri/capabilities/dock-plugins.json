@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "dock-plugins",
+  "description": "Dock 插件需要的額外權限：只給 dock 視窗。插件本身跑在隔離的 iframe，碰不到 Tauri，只能透過 Dock 代為呼叫。",
+  "windows": [
+    "dock"
+  ],
+  "permissions": [
+    "clipboard-manager:allow-read-text",
+    "clipboard-manager:allow-write-text"
+  ]
+}

@@ -14,7 +14,7 @@
   <div id="tip" hidden></div>
 
   <!-- 控制台設定卡片 -->
-  <section id="panel" hidden>
+  <section id="panel" class="popover" hidden>
     <header>
       <div class="p-icon">
         <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="18" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
@@ -60,6 +60,53 @@
     </div>
   </section>
 
+  <!-- 插件管理 -->
+  <section id="pluginPanel" class="popover" hidden>
+    <header>
+      <div class="p-icon">
+        <svg viewBox="0 0 24 24"><path d="M9 3h4v2.5a1.5 1.5 0 0 0 3 0V3h3a2 2 0 0 1 2 2v3h-2.5a1.5 1.5 0 0 0 0 3H21v3a2 2 0 0 1-2 2h-3v-2.5a1.5 1.5 0 0 0-3 0V16H9v-3H6.5a1.5 1.5 0 0 1 0-3H9z"/></svg>
+      </div>
+      <div>
+        <h2>插件</h2>
+        <p>安裝自訂插件，擴充 Dock 的功能</p>
+      </div>
+    </header>
+    <hr />
+    <div id="pluginList"></div>
+
+    <!-- 安裝前的權限確認 -->
+    <div id="pluginConfirm" hidden></div>
+
+    <div id="pluginInstall">
+      <div class="pi-title">安裝插件</div>
+      <div class="pi-row">
+        <button id="piFile" class="pbtn">從檔案安裝…</button>
+        <button id="piPaste" class="pbtn">貼上程式碼</button>
+        <input id="piFileInput" type="file" accept=".js,text/javascript" hidden />
+      </div>
+      <div id="piPasteBox" hidden>
+        <textarea id="piCode" spellcheck="false" placeholder="plugin({ id: &quot;my-plugin&quot;, name: &quot;我的插件&quot;, ... })"></textarea>
+        <button id="piPasteGo" class="pbtn primary">檢查並安裝</button>
+      </div>
+      <div class="pi-title">範例插件</div>
+      <div id="pluginExamples"></div>
+      <p class="pi-note">插件在隔離環境中執行，只能使用它宣告、而且你同意的權限。只安裝你信任的插件。</p>
+    </div>
+  </section>
+
+  <!-- 插件自己的畫面（每個插件一個隔離的 iframe，都放在這裡） -->
+  <section id="pluginView" class="popover" hidden>
+    <div class="pv-head">
+      <span id="pvIcon" class="pv-icon"></span>
+      <span id="pvName" class="pv-name"></span>
+      <button id="pvClose" class="pv-close" title="關閉">✕</button>
+    </div>
+    <div id="pluginFrames"></div>
+  </section>
+
+  <div id="dockToast" hidden></div>
+
   <script src="dock.js"></script>
+  <script src="plugins.js"></script>
 </body>
 </html>

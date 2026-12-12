@@ -9,7 +9,9 @@ rust-translator/
 ├── src/                      # 前端介面
 │   ├── index.html / styles.css / main.js        # 主視窗（翻譯）
 │   ├── overlay.html / overlay.css / overlay.js  # 工作區域遮罩視窗
-│   └── dock.html / dock.css / dock.js           # 右側懸浮 Dock 控制台
+│   ├── dock.html / dock.css / dock.js           # 右側懸浮 Dock 控制台
+│   └── plugins.js                               # Dock 插件系統（隔離執行、權限檢查）
+├── plugins/                  # 插件開發說明與範例插件
 └── src-tauri/                # Rust 後端
     ├── Cargo.toml
     ├── tauri.conf.json       # 視窗大小、App 名稱、打包設定
@@ -54,6 +56,13 @@ rust-translator/
    ```bash
    cargo tauri build
    ```
+
+## 插件
+
+Dock 的拼圖圖示可以安裝自訂插件（一個 `.js` 檔），擴充 Dock 的功能：從檔案安裝、貼上程式碼，或一鍵安裝範例（剪貼簿翻譯、遮罩快速切換、便利貼）。
+常用的插件可以釘到 Dock 上（最多 4 個）。插件在隔離環境中執行，只能使用它宣告、而且你同意的權限。
+
+怎麼寫插件、API 與權限說明見 [plugins/README.md](plugins/README.md)。
 
 ## 永遠在最上層
 

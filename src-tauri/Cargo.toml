@@ -22,6 +22,7 @@ thiserror = "2"
 # 螢幕擷取 + 影像處理（工作區域文字辨識）
 xcap = "0.7"
 image = { version = "0.25", default-features = false, features = ["png"] }
+tauri-plugin-clipboard-manager = "2"
 
 [target.'cfg(windows)'.dependencies]
 # Windows 內建 OCR（Windows.Media.Ocr）

@@ -46,6 +46,8 @@ async fn translate(req: TranslateRequest) -> Result<TranslateResult, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // 剪貼簿（給 Dock 插件用；權限只開給 dock 視窗，見 capabilities/dock-plugins.json）
+        .plugin(tauri_plugin_clipboard_manager::init())
         .invoke_handler(tauri::generate_handler![
             list_engines,
             translate,
