@@ -64,7 +64,10 @@ pub fn run() {
             dock::main_set_on_top,
             dock::app_exit
         ])
+        // 共用狀態要在建立視窗之前註冊：設定檔裡的視窗會比 setup 更早建立，
+        // 視窗一載入就可能呼叫用到這些狀態的指令（例如主視窗的置頂開關）
         .manage(overlay::OverlayState::default())
+        .manage(dock::DockState::default())
         .setup(|app| {
             dock::init(app.handle())?;
             Ok(())

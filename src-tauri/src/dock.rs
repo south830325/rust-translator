@@ -130,7 +130,6 @@ pub fn raise(app: &AppHandle) {
 
 /// 在 setup 裡呼叫：擺放 Dock 並啟動滑鼠偵測
 pub fn init(app: &AppHandle) -> tauri::Result<()> {
-    app.manage(DockState::default());
     let Some(w) = app.get_webview_window("dock") else {
         return Ok(());
     };
