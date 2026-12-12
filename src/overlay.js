@@ -661,10 +661,25 @@ function setEdge(atEdge) {
   }
 }
 
+// 「辨識語言」選單：Windows 內建 OCR 沒安裝的語言標上（未安裝）
+async function refreshLangMarks() {
+  if (!TAURI) return;
+  let status = [];
+  try {
+    if (mainSettings().ocrEngine === "windows") status = await invoke("ocr_language_status");
+  } catch (e) { /* 取不到就不標示 */ }
+  for (const opt of $("rbLang").options) {
+    if (!opt.dataset.label) opt.dataset.label = opt.textContent;
+    const st = status.find((l) => l.code === opt.value);
+    opt.textContent = opt.dataset.label + (st && !st.installed ? "（未安裝）" : "");
+  }
+}
+
 function setMode(m) {
   mode = m;
   document.body.classList.toggle("edit", m === "edit");
   if (m !== "edit") state.selected = null;
+  if (m === "edit") refreshLangMarks();
   hoverId = null;
   render();
 }
@@ -675,6 +690,7 @@ function setMode(m) {
     TAURI.event.listen("overlay-mode", (e) => setMode(e.payload));
     TAURI.event.listen("overlay-hover", (e) => setHover(e.payload));
     TAURI.event.listen("overlay-edge", (e) => setEdge(e.payload));
+    TAURI.event.listen("ocr-langs-changed", refreshLangMarks);
     TAURI.event.listen("ocr-captured", () => document.body.classList.remove("capturing"));
     // 主視窗的「全部刷新」
     TAURI.event.listen("ocr-refresh-all", () => {

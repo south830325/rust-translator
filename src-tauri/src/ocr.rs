@@ -51,6 +51,144 @@ pub fn list_ocr_engines() -> Vec<OcrEngineInfo> {
     v
 }
 
+// ---------- 辨識語言（Windows 內建 OCR 需要逐一安裝語言套件）----------
+
+#[cfg_attr(not(windows), allow(dead_code))] // name、prefixes 只有 Windows 的程式會用到
+pub struct OcrLang {
+    /// 程式內通用的語言代碼
+    pub code: &'static str,
+    pub name: &'static str,
+    /// Windows OCR 語言標籤可能的開頭（不同版本的 Windows 標法不同，例如 zh-Hant-TW 或 zh-TW）
+    pub prefixes: &'static [&'static str],
+    /// Windows 功能名稱 Language.OCR~~~{這裡}~0.0.1.0
+    pub capability: &'static str,
+    /// 至少要有的語言（繁中、英文、日文）
+    pub essential: bool,
+}
+
+pub const LANGS: &[OcrLang] = &[
+    OcrLang {
+        code: "zh-TW",
+        name: "繁體中文",
+        prefixes: &["zh-Hant", "zh-TW", "zh-HK", "zh-MO"],
+        capability: "zh-TW",
+        essential: true,
+    },
+    OcrLang {
+        code: "en",
+        name: "英文",
+        prefixes: &["en"],
+        capability: "en-US",
+        essential: true,
+    },
+    OcrLang {
+        code: "ja",
+        name: "日文",
+        prefixes: &["ja"],
+        capability: "ja-JP",
+        essential: true,
+    },
+    OcrLang {
+        code: "zh-CN",
+        name: "簡體中文",
+        prefixes: &["zh-Hans", "zh-CN", "zh-SG"],
+        capability: "zh-CN",
+        essential: false,
+    },
+    OcrLang {
+        code: "ko",
+        name: "韓文",
+        prefixes: &["ko"],
+        capability: "ko-KR",
+        essential: false,
+    },
+    OcrLang {
+        code: "fr",
+        name: "法文",
+        prefixes: &["fr"],
+        capability: "fr-FR",
+        essential: false,
+    },
+    OcrLang {
+        code: "de",
+        name: "德文",
+        prefixes: &["de"],
+        capability: "de-DE",
+        essential: false,
+    },
+    OcrLang {
+        code: "es",
+        name: "西班牙文",
+        prefixes: &["es"],
+        capability: "es-ES",
+        essential: false,
+    },
+];
+
+pub fn lang(code: &str) -> Option<&'static OcrLang> {
+    LANGS.iter().find(|l| l.code == code)
+}
+
+#[derive(Debug, Serialize)]
+pub struct LangStatus {
+    code: &'static str,
+    name: &'static str,
+    installed: bool,
+    essential: bool,
+}
+
+/// 各語言的 Windows OCR 是否已安裝。不是 Windows 時回傳空清單（前端就不顯示）
+#[tauri::command]
+pub fn ocr_language_status() -> Result<Vec<LangStatus>, String> {
+    #[cfg(windows)]
+    {
+        let tags = windows_ocr::installed_tags()?;
+        Ok(LANGS
+            .iter()
+            .map(|l| LangStatus {
+                code: l.code,
+                name: l.name,
+                installed: tags
+                    .iter()
+                    .any(|t| l.prefixes.iter().any(|p| t.starts_with(p))),
+                essential: l.essential,
+            })
+            .collect())
+    }
+    #[cfg(not(windows))]
+    Ok(Vec::new())
+}
+
+/// 安裝缺少的 Windows OCR 語言（會跳出系統管理員權限確認）
+#[tauri::command]
+pub async fn ocr_install_languages(
+    app: AppHandle,
+    codes: Vec<String>,
+) -> Result<Vec<LangStatus>, String> {
+    // 只接受語言表裡的代碼，不會把任意文字放進指令
+    let caps: Vec<&'static str> = codes
+        .iter()
+        .filter_map(|c| lang(c))
+        .map(|l| l.capability)
+        .collect();
+    if caps.is_empty() {
+        return Err("沒有要安裝的語言".into());
+    }
+    #[cfg(windows)]
+    {
+        tauri::async_runtime::spawn_blocking(move || windows_ocr::install(&caps))
+            .await
+            .map_err(|e| e.to_string())??;
+        let _ = app.emit("ocr-langs-changed", ());
+        ocr_language_status()
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, caps);
+        Err("只有 Windows 內建 OCR 需要安裝語言".into())
+    }
+}
+
 /// 擷取螢幕時是否會自動略過遮罩視窗。
 /// Windows 10 2004+ 透過 content protection（WDA_EXCLUDEFROMCAPTURE）可以；
 /// 其他平台回傳 false，前端會在擷取前短暫隱藏遮罩內容。
@@ -255,38 +393,77 @@ mod windows_ocr {
         e.message()
     }
 
-    /// 我們的語言代碼 → Windows OCR 語言標籤的開頭
-    fn prefix(code: &str) -> Option<&'static str> {
-        Some(match code {
-            "en" => "en",
-            "zh-TW" => "zh-Hant",
-            "zh-CN" => "zh-Hans",
-            "ja" => "ja",
-            "ko" => "ko",
-            "fr" => "fr",
-            "de" => "de",
-            "es" => "es",
-            _ => return None, // auto：用 Windows 使用者設定的語言
-        })
+    /// 已安裝的 Windows OCR 語言標籤，例如 ["zh-Hant-TW", "en-US"]
+    pub fn installed_tags() -> Result<Vec<String>, String> {
+        let langs = OcrEngine::AvailableRecognizerLanguages().map_err(werr)?;
+        let mut tags = Vec::new();
+        for lang in &langs {
+            tags.push(lang.LanguageTag().map_err(werr)?.to_string());
+        }
+        Ok(tags)
     }
 
     fn engine_for(code: &str) -> Result<OcrEngine, String> {
-        let Some(prefix) = prefix(code) else {
+        let Some(l) = super::lang(code) else {
+            // auto：用 Windows 使用者設定的語言
             return OcrEngine::TryCreateFromUserProfileLanguages().map_err(|_| {
-                "Windows 沒有可用的 OCR 語言，請在「設定 → 時間與語言 → 語言」新增語言".to_string()
+                "Windows 沒有可用的文字辨識語言，請在主視窗按「安裝缺少的語言」".to_string()
             });
         };
-        let langs = OcrEngine::AvailableRecognizerLanguages().map_err(werr)?;
-        for lang in &langs {
-            let tag = lang.LanguageTag().map_err(werr)?.to_string();
-            if tag.starts_with(prefix) {
-                let l = Language::CreateLanguage(&HSTRING::from(tag.as_str())).map_err(werr)?;
-                return OcrEngine::TryCreateFromLanguage(&l).map_err(werr);
+        for tag in installed_tags()? {
+            if l.prefixes.iter().any(|p| tag.starts_with(p)) {
+                let lang = Language::CreateLanguage(&HSTRING::from(tag.as_str())).map_err(werr)?;
+                return OcrEngine::TryCreateFromLanguage(&lang).map_err(werr);
             }
         }
         Err(format!(
-            "Windows 尚未安裝「{prefix}」的 OCR 語言套件：請到「設定 → 時間與語言 → 語言」新增該語言（需包含「光學字元辨識」功能）"
+            "未安裝「{}」文字辨識：請在主視窗按「安裝缺少的語言」",
+            l.name
         ))
+    }
+
+    /// 用系統管理員權限執行 PowerShell 安裝 OCR 語言（Windows 會跳出 UAC 確認）。
+    /// caps 只會是程式內語言表的固定字串。
+    pub fn install(caps: &[&str]) -> Result<(), String> {
+        use std::os::windows::process::CommandExt;
+        let names = caps
+            .iter()
+            .map(|c| format!("'Language.OCR~~~{c}~0.0.1.0'"))
+            .collect::<Vec<_>>()
+            .join(",");
+        // 以系統管理員身分執行的部分；用 -EncodedCommand 傳，避免引號跳脫問題
+        let inner = format!(
+            "$ErrorActionPreference = 'Stop'; try {{ foreach ($n in @({names})) {{ Add-WindowsCapability -Online -Name $n | Out-Null }}; exit 0 }} catch {{ exit 1 }}"
+        );
+        let encoded = super::base64(
+            &inner
+                .encode_utf16()
+                .flat_map(|u| u.to_le_bytes())
+                .collect::<Vec<u8>>(),
+        );
+        let outer = format!(
+            "try {{ $p = Start-Process -FilePath powershell.exe -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-EncodedCommand','{encoded}'; exit $p.ExitCode }} catch {{ exit 1223 }}"
+        );
+        let status = std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                &outer,
+            ])
+            .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+            .status()
+            .map_err(|e| format!("無法執行 PowerShell：{e}"))?;
+        match status.code() {
+            Some(0) => Ok(()),
+            Some(1223) => Err("已取消：安裝語言需要系統管理員權限".into()),
+            _ => Err(
+                "安裝失敗：請確認電腦有連上網路，或改從「設定 → 時間與語言 → 語言與地區」新增語言"
+                    .into(),
+            ),
+        }
     }
 
     pub fn recognize(img: &RgbaImage, code: &str) -> Result<String, String> {
@@ -338,9 +515,56 @@ mod windows_ocr {
     }
 }
 
+/// 標準 Base64 編碼（給 PowerShell -EncodedCommand 用）
+#[cfg_attr(not(windows), allow(dead_code))]
+fn base64(data: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for chunk in data.chunks(3) {
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
+        let n = (b[0] as u32) << 16 | (b[1] as u32) << 8 | b[2] as u32;
+        out.push(T[(n >> 18) as usize & 63] as char);
+        out.push(T[(n >> 12) as usize & 63] as char);
+        out.push(if chunk.len() > 1 {
+            T[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            T[n as usize & 63] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::tidy;
+
+    #[test]
+    fn base64_matches_standard() {
+        assert_eq!(super::base64(b""), "");
+        assert_eq!(super::base64(b"f"), "Zg==");
+        assert_eq!(super::base64(b"fo"), "Zm8=");
+        assert_eq!(super::base64(b"foo"), "Zm9v");
+        assert_eq!(super::base64("繁中 ja".as_bytes()), "57mB5LitIGph");
+    }
+
+    #[test]
+    fn language_table_has_essentials() {
+        let need: Vec<_> = super::LANGS
+            .iter()
+            .filter(|l| l.essential)
+            .map(|l| l.code)
+            .collect();
+        assert_eq!(need, ["zh-TW", "en", "ja"]);
+    }
 
     #[test]
     fn removes_spaces_between_cjk_and_noise_lines() {

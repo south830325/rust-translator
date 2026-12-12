@@ -173,7 +173,53 @@ $("wbEdit").addEventListener("click", () => overlayCall("overlay_show", { edit: 
 $("wbLock").addEventListener("click", () => overlayCall("overlay_show", { edit: overlayMode === "locked" }));
 $("wbHide").addEventListener("click", () => overlayCall("overlay_hide"));
 $("wbRefresh").addEventListener("click", () => window.__TAURI__.event.emit("ocr-refresh-all"));
-$("ocrEngine").addEventListener("change", save);
+$("ocrEngine").addEventListener("change", () => { save(); loadLangStatus(); });
+
+// ---------- Windows 內建 OCR 的辨識語言（至少要有繁中、英文、日文）----------
+let langStatus = [];
+async function loadLangStatus() {
+  const bar = $("langbar");
+  if ($("ocrEngine").value !== "windows") { bar.hidden = true; return; }
+  try {
+    langStatus = await invoke("ocr_language_status");
+  } catch (err) {
+    langStatus = [];
+    $("langMsg").textContent = String(err);
+  }
+  renderLangBar();
+}
+function renderLangBar(message = "", isError = false) {
+  const bar = $("langbar");
+  const essentials = langStatus.filter((l) => l.essential);
+  bar.hidden = essentials.length === 0;
+  if (bar.hidden) return;
+  $("langChips").innerHTML = essentials
+    .map((l) => `<span class="lchip ${l.installed ? "ok" : "no"}">${l.installed ? "✓" : "✗"} ${l.name}</span>`)
+    .join("");
+  const missing = essentials.filter((l) => !l.installed);
+  const btn = $("langInstall");
+  btn.hidden = missing.length === 0;
+  btn.disabled = false;
+  btn.textContent = `安裝缺少的語言（${missing.map((l) => l.name).join("、")}）`;
+  $("langMsg").textContent = message || (missing.length ? "" : "都已安裝");
+  $("langMsg").classList.toggle("error", isError);
+}
+$("langInstall").addEventListener("click", async () => {
+  const missing = langStatus.filter((l) => l.essential && !l.installed);
+  const btn = $("langInstall");
+  btn.disabled = true;
+  btn.textContent = "安裝中…";
+  $("langMsg").classList.remove("error");
+  $("langMsg").textContent = "Windows 會詢問是否允許變更，請按「是」；下載安裝可能要幾分鐘";
+  try {
+    langStatus = await invoke("ocr_install_languages", { codes: missing.map((l) => l.code) });
+    const still = langStatus.filter((l) => l.essential && !l.installed);
+    renderLangBar(still.length ? "安裝完成，請重新啟動翻譯器後再試" : "安裝完成");
+  } catch (err) {
+    renderLangBar(String(err), true);
+  }
+});
+window.__TAURI__.event.listen("ocr-langs-changed", loadLangStatus);
 
 // ---------- 視窗置頂（預設開啟）----------
 function applyPin() {
@@ -203,5 +249,6 @@ applyPin();
   const ocrEngines = await invoke("list_ocr_engines");
   $("ocrEngine").innerHTML = ocrEngines.map((e) => `<option value="${e.id}">${e.name}</option>`).join("");
   $("ocrEngine").value = ocrEngines.some((e) => e.id === store.ocrEngine) ? store.ocrEngine : ocrEngines[0].id;
+  loadLangStatus();
   save();
 })();

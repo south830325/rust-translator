@@ -36,7 +36,19 @@ h1 { font-size: 18px; margin: 0; }
   background: var(--card); border: 1px solid var(--border); border-radius: 10px; font-size: 14px;
 }
 #workbar .wb-title { font-weight: 600; }
-#workbar .spacer { flex: 1; }
+#workbar .spacer, #langbar .spacer { flex: 1; }
+#langbar {
+  display: flex; align-items: center; gap: 8px; padding: 6px 12px; margin-top: -4px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 10px; font-size: 13px;
+}
+#langbar[hidden] { display: none; }
+#langChips { display: flex; gap: 6px; flex-wrap: wrap; }
+.lchip { padding: 1px 9px; border-radius: 999px; font-size: 12px; border: 1px solid; }
+.lchip.ok { color: #15803d; background: #dcfce7; border-color: #86efac; }
+.lchip.no { color: #b91c1c; background: #fee2e2; border-color: #fca5a5; }
+#langMsg.error { color: #dc2626; }
+#langInstall { font-size: 13px; padding: 4px 10px; background: var(--accent); color: #fff; border: none; }
+#langInstall:disabled { opacity: .6; cursor: wait; }
 #workbar button, #workbar select { font-size: 13px; padding: 4px 10px; }
 .pill { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--bg); color: var(--muted); border: 1px solid var(--border); }
 .pill.edit { background: #dbeafe; color: #1d4ed8; border-color: #93c5fd; }
