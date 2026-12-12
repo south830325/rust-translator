@@ -76,6 +76,22 @@ function regionBg(r) {
 
 // 譯文每一行的底色 = 原文背景色 再疊上 遮罩顏色（依透明度混合），
 // 這樣譯文的底色和周圍被遮罩染色的畫面一致，不會像挖了一個洞
+// 對比度（WCAG）：譯文底色疊了遮罩之後，原本的文字色可能看不清楚（例如白底黑字 + 黑色遮罩）。
+// 對比不足 4.5 時改用白色或黑色中對比較高的那個。
+function luminance(hex) {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+function contrast(a, b) {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+function readableText(bg, fg) {
+  if (contrast(bg, fg) >= 4.5) return fg;
+  return contrast(bg, "#ffffff") >= contrast(bg, "#111111") ? "#ffffff" : "#111111";
+}
+
 function blendHex(base, over, a) {
   const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
   const [b, o] = [p(base), p(over)];
@@ -90,8 +106,9 @@ function inplaceHtml(r) {
     x.lines.forEach((l, i) => {
       const t = x.lineTrans[i] ?? "";
       if (!t.trim()) return;
+      const bg = blendHex(l.bg, r.color, r.opacity);
       html += `<div class="tl" style="left:calc(${l.x * 100}% - 2px);top:calc(${l.y * 100}% - 2px);` +
-        `width:calc(${l.w * 100}% + 4px);height:calc(${l.h * 100}% + 4px);background:${blendHex(l.bg, r.color, r.opacity)};color:${l.fg}">` +
+        `width:calc(${l.w * 100}% + 4px);height:calc(${l.h * 100}% + 4px);background:${bg};color:${readableText(bg, l.fg)}">` +
         `<span>${escapeHtml(t)}</span></div>`;
     });
   }
