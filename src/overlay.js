@@ -22,6 +22,7 @@ const BASE_DEFAULTS = {
   ocrLang: "follow",   // follow = 跟隨主視窗的來源語言
   fontSize: 16,
   showOriginal: false,
+  display: "inplace", // inplace = 譯文蓋在原文正上方；block = 整塊顯示在區域裡
 };
 
 // ---------- 狀態 ----------
@@ -39,7 +40,7 @@ let mode = TAURI ? "hidden" : "edit"; // edit / locked / hidden
 // 每個區域執行期的資料（不存檔）：辨識到的原文、譯文、錯誤、是否忙碌
 const runtime = new Map();
 const rt = (id) => {
-  if (!runtime.has(id)) runtime.set(id, { text: "", translated: "", error: "", busy: false, lastRun: 0, key: "" });
+  if (!runtime.has(id)) runtime.set(id, { text: "", lines: [], lineTrans: null, translated: "", error: "", busy: false, lastRun: 0, key: "" });
   return runtime.get(id);
 };
 
@@ -68,9 +69,50 @@ function dotClass(r) {
   return r.refresh !== 0 ? "dot on" : "dot";
 }
 
+// 覆蓋原文模式：區域本身不塗底色，只有每一行譯文蓋住原文；
+// 但行數對不上、退回整塊顯示時，要恢復底色讓文字看得清楚
+function regionBg(r) {
+  const x = rt(r.id);
+  const fallback = x.translated && !x.lineTrans;
+  // 沒開自動翻譯的區域是單純的遮罩，一定要塗上底色
+  const translating = r.refresh !== 0;
+  return r.display === "inplace" && translating && !fallback ? "transparent" : hexToRgba(r.color, r.opacity);
+}
+
+// 覆蓋原文：每一行譯文放在原文那一行的位置，用原文的背景色蓋住原文
+function inplaceHtml(r) {
+  const x = rt(r.id);
+  let html = "";
+  if (x.lineTrans) {
+    x.lines.forEach((l, i) => {
+      const t = x.lineTrans[i] ?? "";
+      if (!t.trim()) return;
+      html += `<div class="tl" style="left:calc(${l.x * 100}% - 2px);top:calc(${l.y * 100}% - 2px);` +
+        `width:calc(${l.w * 100}% + 4px);height:calc(${l.h * 100}% + 4px);background:${l.bg};color:${l.fg}">` +
+        `<span>${escapeHtml(t)}</span></div>`;
+    });
+  }
+  if (x.error) html += `<div class="tl-err">⚠ ${escapeHtml(x.error)}</div>`;
+  return html;
+}
+
+// 每行字體大小配合原文那一行的高度，太長就縮小到放得下
+function fitLines(el) {
+  for (const box of el.querySelectorAll(".tl")) {
+    const span = box.firstElementChild;
+    let size = Math.max(9, Math.round(box.clientHeight * 0.78));
+    span.style.fontSize = size + "px";
+    while (size > 9 && span.scrollWidth > box.clientWidth - 2) {
+      size -= 1;
+      span.style.fontSize = size + "px";
+    }
+  }
+}
+
 function resultHtml(r) {
   const x = rt(r.id);
-  if (r.refresh === 0 && !x.translated && !x.error) return "";
+  if (r.refresh === 0 && !x.translated && !x.lineTrans && !x.error) return "";
+  if (r.display === "inplace" && (x.lineTrans || (x.error && !x.translated))) return "";
   let html = "";
   if (r.showOriginal && x.text) html += `<div class="orig">${escapeHtml(x.text)}</div>`;
   if (x.translated) html += escapeHtml(x.translated);
@@ -85,6 +127,10 @@ function updateRegionView(r) {
   const el = stage.querySelector(`.region[data-id="${r.id}"]`);
   if (!el) return;
   el.querySelector(".result").innerHTML = resultHtml(r);
+  const ip = el.querySelector(".inplace");
+  ip.innerHTML = r.display === "inplace" ? inplaceHtml(r) : "";
+  fitLines(ip);
+  el.style.background = regionBg(r);
   el.querySelector(".dot").className = dotClass(r);
 }
 
@@ -106,7 +152,7 @@ function render() {
     el.dataset.id = r.id;
     Object.assign(el.style, {
       left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px",
-      background: hexToRgba(r.color, r.opacity),
+      background: regionBg(r),
     });
 
     const result = document.createElement("div");
@@ -114,6 +160,11 @@ function render() {
     result.style.fontSize = r.fontSize + "px";
     result.innerHTML = resultHtml(r);
     el.appendChild(result);
+
+    const inplace = document.createElement("div");
+    inplace.className = "inplace";
+    inplace.innerHTML = r.display === "inplace" ? inplaceHtml(r) : "";
+    el.appendChild(inplace);
 
     const label = document.createElement("div");
     label.className = "label";
@@ -139,6 +190,8 @@ function render() {
     }
     stage.appendChild(el);
   });
+
+  for (const ip of stage.querySelectorAll(".inplace")) fitLines(ip);
 
   const count = state.regions.length;
   $("count").textContent = count;
@@ -167,6 +220,7 @@ function syncControls() {
     $("rbRefresh").value = String(r.refresh);
     $("rbLang").value = r.ocrLang;
     $("rbFont").value = String(r.fontSize);
+    $("rbDisplay").value = r.display;
     $("rbOriginal").checked = r.showOriginal;
   }
   placeBars();
@@ -422,7 +476,7 @@ $("clear").addEventListener("click", (e) => {
 // ---------- 區域設定列：自動翻譯頻率、辨識語言、字級、原文 ----------
 $("rbRefresh").addEventListener("change", (e) => {
   const refresh = Number(e.target.value);
-  setOnSelected({ refresh });
+  setOnSelected({ refresh }); // render() 會依新設定更新底色
   const r = selected();
   if (r && refresh !== 0) enqueue(r); // 開啟後立刻跑一次
   if (r && refresh === 0) { runtime.delete(r.id); render(); }
@@ -446,6 +500,7 @@ $("rbNameInput").addEventListener("change", (e) => {
   if (r && !e.target.value.trim()) e.target.value = r.name; // 清空就恢復原名
 });
 $("rbNameInput").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === "Escape") e.target.blur(); });
+$("rbDisplay").addEventListener("change", (e) => setOnSelected({ display: e.target.value }));
 $("rbFont").addEventListener("change", (e) => setOnSelected({ fontSize: Number(e.target.value) }));
 $("rbOriginal").addEventListener("change", (e) => setOnSelected({ showOriginal: e.target.checked }));
 $("rbRun").addEventListener("click", () => {
@@ -490,37 +545,45 @@ async function recognize(r) {
     document.body.classList.add("capturing");
     await nextFrame(); await nextFrame(); await sleep(120);
   }
-  let text;
+  let out;
   try {
-    text = await invoke("ocr_region", { req });
+    out = await invoke("ocr_region", { req }); // { text, lines: [{ text, x, y, w, h, bg, fg }] }
   } finally {
     document.body.classList.remove("capturing");
   }
-  return { text: text.trim(), lang, s };
+  return { text: out.text.trim(), lines: out.lines || [], lang, s };
 }
 
 async function runRegion(r) {
   const x = rt(r.id);
   try {
-    const { text, lang, s } = await recognize(r);
-    x.text = text;
+    const { text, lines, lang, s } = await recognize(r);
     x.error = "";
     if (!text) {
-      x.translated = "";
-      x.key = "";
+      Object.assign(x, { text: "", lines: [], lineTrans: null, translated: "", key: "" });
       return;
     }
-    // 文字和翻譯設定都沒變 → 不重複翻譯（省 API 額度）
+    // 文字和翻譯設定都沒變 → 不重複翻譯（省 API 額度），但位置可能變了，要更新
     const key = [text, lang, s.target, s.engine].join("|");
-    if (key === x.key) return;
+    x.text = text;
+    if (key === x.key) {
+      if (x.lineTrans && lines.length === x.lineTrans.length) x.lines = lines;
+      return;
+    }
+    // 所有行一起翻（保留上下文），再依換行拆回每一行
     const res = await invoke("translate", {
       req: { text, source: lang, target: s.target, engine: s.engine, config: s.config },
     });
+    const parts = res.text.split(/\r?\n/);
     x.translated = res.text;
+    x.lines = lines;
+    // 翻譯服務偶爾會合併或拆開行數；對不上時退回整塊顯示
+    x.lineTrans = parts.length === lines.length ? parts : null;
     x.key = key;
   } catch (err) {
     x.error = String(err);
     x.translated = "";
+    x.lineTrans = null;
     x.key = "";
   } finally {
     x.busy = false;

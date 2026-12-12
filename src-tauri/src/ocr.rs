@@ -28,6 +28,35 @@ pub struct OcrRequest {
     engine: String,
 }
 
+/// OCR 引擎回傳的一行：文字 + 位置（佔整張圖的比例 0~1）
+pub struct RawLine {
+    pub text: String,
+    pub x0: f32,
+    pub y0: f32,
+    pub x1: f32,
+    pub y1: f32,
+}
+
+/// 給前端的一行：位置是佔「區域」的比例，另外附上背景色和文字色，
+/// 用來把譯文蓋在原文正上方
+#[derive(Debug, Serialize)]
+pub struct OcrLineOut {
+    text: String,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    bg: String,
+    fg: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct OcrOut {
+    /// 全部文字（每行一個換行）
+    text: String,
+    lines: Vec<OcrLineOut>,
+}
+
 #[derive(Debug, Serialize)]
 pub struct OcrEngineInfo {
     id: &'static str,
@@ -199,7 +228,7 @@ pub fn capture_excludes_overlay() -> bool {
 
 /// 辨識一個工作區域裡的文字
 #[tauri::command]
-pub async fn ocr_region(app: AppHandle, req: OcrRequest) -> Result<String, String> {
+pub async fn ocr_region(app: AppHandle, req: OcrRequest) -> Result<OcrOut, String> {
     let overlay = app.get_webview_window("overlay").ok_or("找不到遮罩視窗")?;
     let pos = overlay.outer_position().map_err(|e| e.to_string())?;
     let scale = overlay.scale_factor().map_err(|e| e.to_string())?;
@@ -211,13 +240,13 @@ pub async fn ocr_region(app: AppHandle, req: OcrRequest) -> Result<String, Strin
         // 通知前端擷取完成（不支援排除遮罩的平台，前端會在此時恢復顯示）
         let _ = app2.emit_to("overlay", "ocr-captured", ());
         let img = prepare(img?);
-        let text = match req.engine.as_str() {
+        let raw = match req.engine.as_str() {
             #[cfg(windows)]
             "windows" => windows_ocr::recognize(&img, &req.lang)?,
             "tesseract" => tesseract::recognize(&img, &req.lang)?,
             other => return Err(format!("這個平台不支援 OCR 引擎：{other}")),
         };
-        Ok(tidy(&text))
+        Ok(build_output(&img, raw))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -269,6 +298,100 @@ fn prepare(img: RgbaImage) -> RgbaImage {
     }
 }
 
+// ---------- 整理辨識結果、取色 ----------
+
+fn build_output(img: &RgbaImage, raw: Vec<RawLine>) -> OcrOut {
+    let mut lines = Vec::new();
+    for r in raw {
+        let text = tidy_line(&r.text);
+        if !text.chars().any(|c| c.is_alphanumeric()) {
+            continue; // 雜訊行（例如邊框被辨識成「-,」）
+        }
+        let (x0, y0) = (r.x0.clamp(0.0, 1.0), r.y0.clamp(0.0, 1.0));
+        let (x1, y1) = (r.x1.clamp(x0, 1.0), r.y1.clamp(y0, 1.0));
+        let (bg, fg) = sample_colors(img, x0, y0, x1, y1);
+        lines.push(OcrLineOut {
+            text,
+            x: x0,
+            y: y0,
+            w: x1 - x0,
+            h: y1 - y0,
+            bg,
+            fg,
+        });
+    }
+    let text = lines
+        .iter()
+        .map(|l| l.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    OcrOut { text, lines }
+}
+
+fn hex(c: [f32; 3]) -> String {
+    format!(
+        "#{:02x}{:02x}{:02x}",
+        c[0].round() as u8,
+        c[1].round() as u8,
+        c[2].round() as u8
+    )
+}
+
+/// 取一行文字的背景色和文字色：
+/// 背景 = 文字框外圍一圈像素的中位數；文字 = 框內和背景差最多的 15% 像素平均
+fn sample_colors(img: &RgbaImage, x0: f32, y0: f32, x1: f32, y1: f32) -> (String, String) {
+    let (w, h) = img.dimensions();
+    if w == 0 || h == 0 {
+        return ("#000000".into(), "#ffffff".into());
+    }
+    let px = |fx: f32, max: u32| ((fx * max as f32).round() as i64).clamp(0, max as i64 - 1) as u32;
+    let (ax, ay, bx, by) = (px(x0, w), px(y0, h), px(x1, w), px(y1, h));
+    let pad = ((by - ay) / 6).clamp(2, 8);
+    let (ox0, oy0) = (ax.saturating_sub(pad), ay.saturating_sub(pad));
+    let (ox1, oy1) = ((bx + pad).min(w - 1), (by + pad).min(h - 1));
+
+    let get = |x: u32, y: u32| {
+        let p = img.get_pixel(x, y).0;
+        [p[0] as f32, p[1] as f32, p[2] as f32]
+    };
+    let mut ring = Vec::new();
+    for x in (ox0..=ox1).step_by(2) {
+        ring.push(get(x, oy0));
+        ring.push(get(x, oy1));
+    }
+    for y in (oy0..=oy1).step_by(2) {
+        ring.push(get(ox0, y));
+        ring.push(get(ox1, y));
+    }
+    let median = |mut v: Vec<f32>| {
+        v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        v[v.len() / 2]
+    };
+    let bg = [0, 1, 2].map(|i| median(ring.iter().map(|c| c[i]).collect()));
+
+    let dist = |c: &[f32; 3]| (0..3).map(|i| (c[i] - bg[i]).powi(2)).sum::<f32>();
+    let mut inside: Vec<[f32; 3]> = Vec::new();
+    for y in (ay..=by).step_by(2) {
+        for x in (ax..=bx).step_by(2) {
+            inside.push(get(x, y));
+        }
+    }
+    inside.sort_by(|a, b| dist(b).partial_cmp(&dist(a)).unwrap());
+    let top = &inside[..(inside.len() * 15 / 100).max(1)];
+    let fg = if dist(&top[0]) < 900.0 {
+        // 框內幾乎沒有和背景不同的顏色：依背景亮度選黑或白
+        let lum = 0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2];
+        if lum > 140.0 {
+            [17.0, 17.0, 17.0]
+        } else {
+            [250.0, 250.0, 250.0]
+        }
+    } else {
+        [0, 1, 2].map(|i| top.iter().map(|c| c[i]).sum::<f32>() / top.len() as f32)
+    };
+    (hex(bg), hex(fg))
+}
+
 // ---------- 文字整理 ----------
 
 fn is_cjk(c: char) -> bool {
@@ -277,33 +400,36 @@ fn is_cjk(c: char) -> bool {
         0xAC00..=0xD7AF | 0xF900..=0xFAFF | 0xFF00..=0xFFEF)
 }
 
-/// OCR 常在中日韓文字之間插入空白，這裡移除；並去掉空行和
-/// 完全沒有文字的雜訊行（例如對話框邊框被辨識成「-,」）
-fn tidy(text: &str) -> String {
-    let mut lines = Vec::new();
-    for line in text.lines() {
-        let chars: Vec<char> = line.trim().chars().collect();
-        let mut out = String::new();
-        for (i, &c) in chars.iter().enumerate() {
-            if c == ' ' {
-                let prev = out.chars().last();
-                let next = chars.get(i + 1).copied();
-                if let (Some(p), Some(n)) = (prev, next) {
-                    if is_cjk(p) || is_cjk(n) {
-                        continue;
-                    }
-                }
-                if prev == Some(' ') {
+/// OCR 常在中日韓文字之間插入空白，這裡移除；連續空白合併成一個
+fn tidy_line(line: &str) -> String {
+    let chars: Vec<char> = line.trim().chars().collect();
+    let mut out = String::new();
+    for (i, &c) in chars.iter().enumerate() {
+        if c == ' ' {
+            let prev = out.chars().last();
+            let next = chars.get(i + 1).copied();
+            if let (Some(p), Some(n)) = (prev, next) {
+                if is_cjk(p) || is_cjk(n) {
                     continue;
                 }
             }
-            out.push(c);
+            if prev == Some(' ') {
+                continue;
+            }
         }
-        if out.chars().any(|c| c.is_alphanumeric()) {
-            lines.push(out);
-        }
+        out.push(c);
     }
-    lines.join("\n")
+    out
+}
+
+/// 多行文字：每行整理，並去掉空行和完全沒有文字的雜訊行
+#[cfg(test)]
+fn tidy(text: &str) -> String {
+    text.lines()
+        .map(tidy_line)
+        .filter(|l| l.chars().any(|c| c.is_alphanumeric()))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 // ---------- Tesseract ----------
@@ -346,14 +472,14 @@ mod tesseract {
             .map(|_| ())
     }
 
-    pub fn recognize(img: &RgbaImage, code: &str) -> Result<String, String> {
+    pub fn recognize(img: &RgbaImage, code: &str) -> Result<Vec<super::RawLine>, String> {
         let path = std::env::temp_dir().join(format!("rt-ocr-{}.png", std::process::id()));
         img.save(&path).map_err(|e| e.to_string())?;
 
         let mut cmd = command();
         cmd.arg(&path)
             .arg("stdout")
-            .args(["-l", lang(code), "--psm", "6"]);
+            .args(["-l", lang(code), "--psm", "6", "tsv"]);
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -372,7 +498,48 @@ mod tesseract {
                 err.trim()
             ));
         }
-        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+        let (w, h) = img.dimensions();
+        Ok(parse_tsv(
+            &String::from_utf8_lossy(&out.stdout),
+            w as f32,
+            h as f32,
+        ))
+    }
+
+    /// TSV 欄位：level page block par line word left top width height conf text
+    /// 把同一行（block, par, line 相同）的字合併成一行，位置取聯集
+    pub fn parse_tsv(tsv: &str, w: f32, h: f32) -> Vec<super::RawLine> {
+        let mut lines: Vec<((u32, u32, u32), super::RawLine)> = Vec::new();
+        for row in tsv.lines().skip(1) {
+            let c: Vec<&str> = row.split('\t').collect();
+            if c.len() < 12 || c[0] != "5" || c[11].trim().is_empty() {
+                continue;
+            }
+            let n = |i: usize| c[i].parse::<f32>().unwrap_or(0.0);
+            let key = (n(2) as u32, n(3) as u32, n(4) as u32);
+            let (x0, y0, x1, y1) = (n(6) / w, n(7) / h, (n(6) + n(8)) / w, (n(7) + n(9)) / h);
+            match lines.iter_mut().find(|(k, _)| *k == key) {
+                Some((_, l)) => {
+                    l.text.push(' ');
+                    l.text.push_str(c[11].trim());
+                    l.x0 = l.x0.min(x0);
+                    l.y0 = l.y0.min(y0);
+                    l.x1 = l.x1.max(x1);
+                    l.y1 = l.y1.max(y1);
+                }
+                None => lines.push((
+                    key,
+                    super::RawLine {
+                        text: c[11].trim().to_string(),
+                        x0,
+                        y0,
+                        x1,
+                        y1,
+                    },
+                )),
+            }
+        }
+        lines.into_iter().map(|(_, l)| l).collect()
     }
 }
 
@@ -466,7 +633,7 @@ mod windows_ocr {
         }
     }
 
-    pub fn recognize(img: &RgbaImage, code: &str) -> Result<String, String> {
+    pub fn recognize(img: &RgbaImage, code: &str) -> Result<Vec<super::RawLine>, String> {
         // Windows OCR 有最大尺寸限制，超過就等比縮小
         let max = OcrEngine::MaxImageDimension().map_err(werr)?;
         let (w, h) = img.dimensions();
@@ -506,12 +673,32 @@ mod windows_ocr {
             .get()
             .map_err(werr)?;
 
+        let (fw, fh) = (w as f32, h as f32);
         let mut out = Vec::new();
         let lines = result.Lines().map_err(werr)?;
         for line in &lines {
-            out.push(line.Text().map_err(werr)?.to_string());
+            let text = line.Text().map_err(werr)?.to_string();
+            let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, 0.0f32, 0.0f32);
+            let words = line.Words().map_err(werr)?;
+            for word in &words {
+                let r = word.BoundingRect().map_err(werr)?;
+                x0 = x0.min(r.X);
+                y0 = y0.min(r.Y);
+                x1 = x1.max(r.X + r.Width);
+                y1 = y1.max(r.Y + r.Height);
+            }
+            if x1 <= x0 || y1 <= y0 {
+                continue;
+            }
+            out.push(super::RawLine {
+                text,
+                x0: x0 / fw,
+                y0: y0 / fh,
+                x1: x1 / fw,
+                y1: y1 / fh,
+            });
         }
-        Ok(out.join("\n"))
+        Ok(out)
     }
 }
 
@@ -554,6 +741,39 @@ mod tests {
         assert_eq!(super::base64(b"fo"), "Zm8=");
         assert_eq!(super::base64(b"foo"), "Zm9v");
         assert_eq!(super::base64("繁中 ja".as_bytes()), "57mB5LitIGph");
+    }
+
+    #[test]
+    fn tesseract_tsv_groups_words_into_lines() {
+        let tsv = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n\
+                   5\t1\t1\t1\t1\t1\t10\t20\t40\t10\t95\tHello\n\
+                   5\t1\t1\t1\t1\t2\t60\t18\t50\t14\t95\tworld\n\
+                   5\t1\t1\t1\t2\t1\t10\t50\t30\t10\t95\tBye\n";
+        let l = super::tesseract::parse_tsv(tsv, 200.0, 100.0);
+        assert_eq!(l.len(), 2);
+        assert_eq!(l[0].text, "Hello world");
+        assert_eq!(
+            (l[0].x0, l[0].y0, l[0].x1, l[0].y1),
+            (0.05, 0.18, 0.55, 0.32)
+        );
+        assert_eq!(l[1].text, "Bye");
+    }
+
+    #[test]
+    fn colors_pick_background_and_text() {
+        // 深藍底、白字的一行
+        let mut img =
+            xcap::image::RgbaImage::from_pixel(100, 40, xcap::image::Rgba([10, 20, 60, 255]));
+        for x in 30..70 {
+            for y in 15..25 {
+                if (x + y) % 3 == 0 {
+                    img.put_pixel(x, y, xcap::image::Rgba([250, 250, 250, 255]));
+                }
+            }
+        }
+        let (bg, fg) = super::sample_colors(&img, 0.3, 0.375, 0.7, 0.625);
+        assert_eq!(bg, "#0a143c");
+        assert_eq!(fg, "#fafafa");
     }
 
     #[test]
