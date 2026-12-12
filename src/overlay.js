@@ -69,14 +69,17 @@ function dotClass(r) {
   return r.refresh !== 0 ? "dot on" : "dot";
 }
 
-// 覆蓋原文模式：區域本身不塗底色，只有每一行譯文蓋住原文；
-// 但行數對不上、退回整塊顯示時，要恢復底色讓文字看得清楚
+// 區域一律保持使用者設定的半透明遮罩顏色（翻譯中也一樣）
 function regionBg(r) {
-  const x = rt(r.id);
-  const fallback = x.translated && !x.lineTrans;
-  // 沒開自動翻譯的區域是單純的遮罩，一定要塗上底色
-  const translating = r.refresh !== 0;
-  return r.display === "inplace" && translating && !fallback ? "transparent" : hexToRgba(r.color, r.opacity);
+  return hexToRgba(r.color, r.opacity);
+}
+
+// 譯文每一行的底色 = 原文背景色 再疊上 遮罩顏色（依透明度混合），
+// 這樣譯文的底色和周圍被遮罩染色的畫面一致，不會像挖了一個洞
+function blendHex(base, over, a) {
+  const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [b, o] = [p(base), p(over)];
+  return "#" + b.map((v, i) => Math.round(v * (1 - a) + o[i] * a).toString(16).padStart(2, "0")).join("");
 }
 
 // 覆蓋原文：每一行譯文放在原文那一行的位置，用原文的背景色蓋住原文
@@ -88,7 +91,7 @@ function inplaceHtml(r) {
       const t = x.lineTrans[i] ?? "";
       if (!t.trim()) return;
       html += `<div class="tl" style="left:calc(${l.x * 100}% - 2px);top:calc(${l.y * 100}% - 2px);` +
-        `width:calc(${l.w * 100}% + 4px);height:calc(${l.h * 100}% + 4px);background:${l.bg};color:${l.fg}">` +
+        `width:calc(${l.w * 100}% + 4px);height:calc(${l.h * 100}% + 4px);background:${blendHex(l.bg, r.color, r.opacity)};color:${l.fg}">` +
         `<span>${escapeHtml(t)}</span></div>`;
     });
   }
