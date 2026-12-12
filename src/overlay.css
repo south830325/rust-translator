@@ -194,3 +194,9 @@ body.at-edge #workFrame, body.at-edge #workTag { opacity: 1; }
 }
 
 #toolbar .build { font-size: 11px; opacity: .55; white-space: nowrap; }
+
+/* 遮罩底框：遮罩顏色的實線框，畫在區域內側，不會改變區域大小；翻譯中也一直顯示 */
+.region::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2;
+  border: 3px solid var(--frame, transparent);
+}

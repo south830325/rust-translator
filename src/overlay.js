@@ -31,6 +31,7 @@ const state = {
   regions: (saved.regions ?? []).map((r) => ({ ...BASE_DEFAULTS, ...r })),
   defaults: { ...BASE_DEFAULTS, ...saved.defaults },
   pinLabels: saved.pinLabels ?? false, // false：標籤平時隱藏，滑鼠移進區域才顯示
+  frame: saved.frame ?? true, // 遮罩底框：用不透明的遮罩顏色畫一圈框線（透明度 0 時不畫）
   toolbarPos: saved.toolbarPos ?? null, // 工具列位置 {x, y}；null = 上方中間
   selected: null,
   nextName: saved.nextName ?? 1,
@@ -45,8 +46,8 @@ const rt = (id) => {
 };
 
 function persist() {
-  const { regions, defaults, pinLabels, nextName, toolbarPos } = state;
-  localStorage.setItem("workAreas", JSON.stringify({ regions, defaults, pinLabels, nextName, toolbarPos }));
+  const { regions, defaults, pinLabels, frame, nextName, toolbarPos } = state;
+  localStorage.setItem("workAreas", JSON.stringify({ regions, defaults, pinLabels, frame, nextName, toolbarPos }));
   emit("regions-changed", { count: regions.length });
 }
 
@@ -72,6 +73,10 @@ function dotClass(r) {
 // 區域一律保持使用者設定的半透明遮罩顏色（翻譯中也一樣）
 function regionBg(r) {
   return hexToRgba(r.color, r.opacity);
+}
+// 底框顏色：遮罩顏色（不透明）；透明度 0 或關閉底框時不畫
+function regionFrame(r) {
+  return state.frame && r.opacity > 0 ? r.color : "transparent";
 }
 
 // 譯文每一行的底色 = 原文背景色 再疊上 遮罩顏色（依透明度混合），
@@ -151,6 +156,7 @@ function updateRegionView(r) {
   ip.innerHTML = r.display === "inplace" ? inplaceHtml(r) : "";
   fitLines(ip);
   el.style.background = regionBg(r);
+  el.style.setProperty("--frame", regionFrame(r));
   el.querySelector(".dot").className = dotClass(r);
 }
 
@@ -174,6 +180,7 @@ function render() {
       left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px",
       background: regionBg(r),
     });
+    el.style.setProperty("--frame", regionFrame(r));
 
     const result = document.createElement("div");
     result.className = "result";
@@ -219,6 +226,7 @@ function render() {
   $("hint").hidden = count > 0;
   document.body.classList.toggle("pin-labels", state.pinLabels);
   $("labels").checked = state.pinLabels;
+  $("frame").checked = state.frame;
   reportHit();
   syncControls();
 }
@@ -458,6 +466,12 @@ $("applyAll").addEventListener("click", () => {
   const style = { color: colorInp.value, opacity: opacityInp.value / 100 };
   state.regions.forEach((r) => Object.assign(r, style));
   Object.assign(state.defaults, style);
+  render();
+  persist();
+});
+
+$("frame").addEventListener("change", (e) => {
+  state.frame = e.target.checked;
   render();
   persist();
 });
