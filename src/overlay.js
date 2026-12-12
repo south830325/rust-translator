@@ -642,7 +642,7 @@ addEventListener("keydown", (e) => {
 let edgeTimer = null;
 function edgeSettings() {
   let d = {};
-  try { d = JSON.parse(localStorage.getItem("dock") || "{}"); } catch (e) {}
+  try { d = JSON.parse(localStorage.getItem("dock") || "{}"); } catch (e) { /* 設定損毀就用預設值 */ }
   return { on: d.edgeHint ?? true, color: d.edgeColor || "#facc15" };
 }
 function setEdge(atEdge) {

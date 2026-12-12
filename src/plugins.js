@@ -170,8 +170,8 @@
     const safe = (s) => s.replace(/<\/script/gi, "<\\/script");
     return `<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}">` +
       `<style>${BASE_CSS}</style>` +
-      (probe ? "<script>window.__PROBE__ = true;<\/script>" : "") +
-      `<script>${safe(RUNTIME)}<\/script><script>${safe(code)}<\/script>`;
+      (probe ? "<script>window.__PROBE__ = true;</script>" : "") +
+      `<script>${safe(RUNTIME)}</script><script>${safe(code)}</script>`;
   }
 
   function makeFrame(code, opts) {
@@ -231,7 +231,7 @@
   // ---------- 插件呼叫 API（每次都檢查權限）----------
   function mainSettings() {
     let s = {};
-    try { s = JSON.parse(localStorage.getItem("settings") || "{}"); } catch (e) {}
+    try { s = JSON.parse(localStorage.getItem("settings") || "{}"); } catch (e) { /* 設定損毀就用預設值 */ }
     const engine = s.engine || "google_free";
     return { engine, config: s.configs?.[engine] ?? {}, source: s.source || "auto", target: s.target || "zh-TW" };
   }

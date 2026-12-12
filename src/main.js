@@ -10,7 +10,7 @@ const engineSel = $("engine");
 const settings = $("settings");
 const settingsBtn = $("settingsBtn");
 const fieldsBox = $("fields");
-const status = $("status");
+const statusEl = $("status"); // 不叫 status：避免和瀏覽器內建的 window.status 同名
 const btn = $("translate");
 
 let engines = []; // 由 Rust 的 list_engines 提供
@@ -79,8 +79,8 @@ function toggleSettings(show = settings.hidden) {
 
 // ---------- 翻譯 ----------
 function setStatus(msg, isError = false) {
-  status.textContent = msg;
-  status.classList.toggle("error", isError);
+  statusEl.textContent = msg;
+  statusEl.classList.toggle("error", isError);
 }
 
 async function doTranslate() {
