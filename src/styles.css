@@ -70,3 +70,6 @@ footer { display: flex; justify-content: space-between; align-items: center; }
 #translate { background: var(--accent); color: #fff; border: none; padding: 8px 24px; white-space: nowrap; flex-shrink: 0; }
 footer { gap: 12px; }
 #translate:disabled { opacity: .6; cursor: wait; }
+
+/* 版本編號：小字，確認執行中的是哪一版 */
+.build { margin-left: auto; font-size: 11px; opacity: .55; white-space: nowrap; }

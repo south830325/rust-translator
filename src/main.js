@@ -237,6 +237,7 @@ applyPin();
 
 // ---------- 啟動 ----------
 (async function init() {
+  invoke("app_build").then((v) => { $("build").textContent = v; $("build").title = "目前執行的版本"; }).catch(() => {});
   engines = await invoke("list_engines");
   engineSel.innerHTML = engines
     .map((e) => `<option value="${e.id}">${e.name}</option>`)

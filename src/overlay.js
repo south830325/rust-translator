@@ -821,6 +821,7 @@ function setMode(m) {
 }
 
 (async function init() {
+  invoke("app_build").then((v) => { $("tbBuild").textContent = v; $("tbBuild").title = "目前執行的版本"; }).catch(() => {});
   $("max").textContent = MAX;
   if (TAURI) {
     TAURI.event.listen("overlay-mode", (e) => setMode(e.payload));

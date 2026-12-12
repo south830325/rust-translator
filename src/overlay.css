@@ -192,3 +192,5 @@ body.at-edge #workFrame, body.at-edge #workTag { opacity: 1; }
   position: absolute; left: 4px; bottom: 4px; max-width: calc(100% - 8px); padding: 2px 6px; border-radius: 4px;
   background: rgba(127, 29, 29, .9); color: #fee2e2; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+
+#toolbar .build { font-size: 11px; opacity: .55; white-space: nowrap; }

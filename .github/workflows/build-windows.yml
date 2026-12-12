@@ -24,6 +24,10 @@ jobs:
       - name: 安裝 Tauri 打包工具
         run: cargo install tauri-cli --version "^2" --locked
 
+      - name: 產生版本編號（程式碼版本 + 台北時間），會顯示在程式裡
+        shell: bash
+        run: echo "BUILD_ID=${GITHUB_SHA::7} $(date -u -d '+8 hours' '+%m/%d %H:%M')" >> "$GITHUB_ENV"
+
       - name: 編譯並打包
         working-directory: src-tauri
         run: cargo tauri build

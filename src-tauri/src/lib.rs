@@ -20,6 +20,16 @@ struct TranslateRequest {
 }
 
 /// 列出所有可用的翻譯引擎與其設定欄位，前端據此產生下拉選單
+/// 版本編號（例如「0b066e7 12/12 20:40」），用來確認執行中的是哪一版
+#[tauri::command]
+fn app_build() -> String {
+    format!(
+        "v{} {}",
+        env!("CARGO_PKG_VERSION"),
+        option_env!("BUILD_ID").unwrap_or("dev")
+    )
+}
+
 #[tauri::command]
 fn list_engines() -> Vec<EngineInfo> {
     translator::registry()
@@ -49,6 +59,7 @@ pub fn run() {
         // 剪貼簿（給 Dock 插件用；權限只開給 dock 視窗，見 capabilities/dock-plugins.json）
         .plugin(tauri_plugin_clipboard_manager::init())
         .invoke_handler(tauri::generate_handler![
+            app_build,
             list_engines,
             translate,
             overlay::overlay_show,
