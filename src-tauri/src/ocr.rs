@@ -91,7 +91,7 @@ pub struct OcrLang {
     pub prefixes: &'static [&'static str],
     /// Windows 功能名稱 Language.OCR~~~{這裡}~0.0.1.0
     pub capability: &'static str,
-    /// 至少要有的語言（繁中、英文、日文）
+    /// 預設要裝好的語言（繁中、簡中、英、日、德、法、西）；安裝程式和第一次啟動會自動安裝
     pub essential: bool,
 }
 
@@ -101,6 +101,13 @@ pub const LANGS: &[OcrLang] = &[
         name: "繁體中文",
         prefixes: &["zh-Hant", "zh-TW", "zh-HK", "zh-MO"],
         capability: "zh-TW",
+        essential: true,
+    },
+    OcrLang {
+        code: "zh-CN",
+        name: "簡體中文",
+        prefixes: &["zh-Hans", "zh-CN", "zh-SG"],
+        capability: "zh-CN",
         essential: true,
     },
     OcrLang {
@@ -118,11 +125,25 @@ pub const LANGS: &[OcrLang] = &[
         essential: true,
     },
     OcrLang {
-        code: "zh-CN",
-        name: "簡體中文",
-        prefixes: &["zh-Hans", "zh-CN", "zh-SG"],
-        capability: "zh-CN",
-        essential: false,
+        code: "de",
+        name: "德文",
+        prefixes: &["de"],
+        capability: "de-DE",
+        essential: true,
+    },
+    OcrLang {
+        code: "fr",
+        name: "法文",
+        prefixes: &["fr"],
+        capability: "fr-FR",
+        essential: true,
+    },
+    OcrLang {
+        code: "es",
+        name: "西班牙文",
+        prefixes: &["es"],
+        capability: "es-ES",
+        essential: true,
     },
     OcrLang {
         code: "ko",
@@ -131,28 +152,33 @@ pub const LANGS: &[OcrLang] = &[
         capability: "ko-KR",
         essential: false,
     },
-    OcrLang {
-        code: "fr",
-        name: "法文",
-        prefixes: &["fr"],
-        capability: "fr-FR",
-        essential: false,
-    },
-    OcrLang {
-        code: "de",
-        name: "德文",
-        prefixes: &["de"],
-        capability: "de-DE",
-        essential: false,
-    },
-    OcrLang {
-        code: "es",
-        name: "西班牙文",
-        prefixes: &["es"],
-        capability: "es-ES",
-        essential: false,
-    },
 ];
+
+/// 安裝程式（setup.exe）用的 PowerShell：把預設語言中還沒裝的都裝起來。
+/// 內容寫死在 src-tauri/windows/hooks.nsh（-EncodedCommand），測試會檢查兩邊一致。
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn preinstall_script() -> String {
+    // 盡量短：NSIS 的字串上限是 1024 字元
+    let caps = LANGS
+        .iter()
+        .filter(|l| l.essential)
+        .map(|l| format!("'{}'", l.capability))
+        .collect::<Vec<_>>()
+        .join(",");
+    format!(
+        "foreach($c in {caps}){{$n=\"Language.OCR~~~${{c}}~0.0.1.0\";try{{if((Get-WindowsCapability -Online -Name $n).State -ne 'Installed'){{Add-WindowsCapability -Online -Name $n|Out-Null}}}}catch{{}}}}"
+    )
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub fn encode_ps(script: &str) -> String {
+    base64(
+        &script
+            .encode_utf16()
+            .flat_map(|u| u.to_le_bytes())
+            .collect::<Vec<u8>>(),
+    )
+}
 
 pub fn lang(code: &str) -> Option<&'static OcrLang> {
     LANGS.iter().find(|l| l.code == code)
@@ -663,12 +689,7 @@ mod windows_ocr {
         let inner = format!(
             "$ErrorActionPreference = 'Stop'; try {{ foreach ($n in @({names})) {{ Add-WindowsCapability -Online -Name $n | Out-Null }}; exit 0 }} catch {{ exit 1 }}"
         );
-        let encoded = super::base64(
-            &inner
-                .encode_utf16()
-                .flat_map(|u| u.to_le_bytes())
-                .collect::<Vec<u8>>(),
-        );
+        let encoded = super::encode_ps(&inner);
         let outer = format!(
             "try {{ $p = Start-Process -FilePath powershell.exe -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-EncodedCommand','{encoded}'; exit $p.ExitCode }} catch {{ exit 1223 }}"
         );
@@ -795,6 +816,14 @@ fn base64(data: &[u8]) -> String {
 mod tests {
     use super::tidy;
 
+    /// 安裝程式的 hooks.nsh 裡寫死的指令，要和語言表一致
+    #[test]
+    fn installer_hook_matches_language_table() {
+        let nsh = include_str!("../windows/hooks.nsh");
+        let encoded = super::encode_ps(&super::preinstall_script());
+        assert!(nsh.contains(&encoded), "hooks.nsh 過期，請改成：{encoded}");
+    }
+
     #[test]
     fn base64_matches_standard() {
         assert_eq!(super::base64(b""), "");
@@ -844,7 +873,7 @@ mod tests {
             .filter(|l| l.essential)
             .map(|l| l.code)
             .collect();
-        assert_eq!(need, ["zh-TW", "en", "ja"]);
+        assert_eq!(need, ["zh-TW", "zh-CN", "en", "ja", "de", "fr", "es"]);
     }
 
     #[test]

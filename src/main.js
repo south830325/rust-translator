@@ -175,7 +175,8 @@ $("wbHide").addEventListener("click", () => overlayCall("overlay_hide"));
 $("wbRefresh").addEventListener("click", () => window.__TAURI__.event.emit("ocr-refresh-all"));
 $("ocrEngine").addEventListener("change", () => { save(); loadLangStatus(); });
 
-// ---------- Windows 內建 OCR 的辨識語言（至少要有繁中、英文、日文）----------
+// ---------- Windows 內建 OCR 的辨識語言（預設：繁中、簡中、英、日、德、法、西）----------
+// 安裝程式會先裝好；如果還缺（例如直接執行 exe、或當時按了「否」），第一次啟動自動安裝一次
 let langStatus = [];
 async function loadLangStatus() {
   const bar = $("langbar");
@@ -187,6 +188,15 @@ async function loadLangStatus() {
     $("langMsg").textContent = String(err);
   }
   renderLangBar();
+  autoInstallOnce();
+}
+// 同一組缺少的語言只自動問一次（按了「否」就不會每次開都跳），之後可以按按鈕再裝
+function autoInstallOnce() {
+  const missing = langStatus.filter((l) => l.essential && !l.installed).map((l) => l.code).join(",");
+  if (!missing || store.langAutoTried === missing) return;
+  store.langAutoTried = missing;
+  save();
+  installMissing();
 }
 function renderLangBar(message = "", isError = false) {
   const bar = $("langbar");
@@ -204,13 +214,14 @@ function renderLangBar(message = "", isError = false) {
   $("langMsg").textContent = message || (missing.length ? "" : "都已安裝");
   $("langMsg").classList.toggle("error", isError);
 }
-$("langInstall").addEventListener("click", async () => {
+$("langInstall").addEventListener("click", () => installMissing());
+async function installMissing() {
   const missing = langStatus.filter((l) => l.essential && !l.installed);
   const btn = $("langInstall");
   btn.disabled = true;
   btn.textContent = "安裝中…";
   $("langMsg").classList.remove("error");
-  $("langMsg").textContent = "Windows 會詢問是否允許變更，請按「是」；下載安裝可能要幾分鐘";
+  $("langMsg").textContent = `正在安裝：${missing.map((l) => l.name).join("、")}。Windows 會詢問是否允許變更，請按「是」；下載可能要幾分鐘`;
   try {
     langStatus = await invoke("ocr_install_languages", { codes: missing.map((l) => l.code) });
     const still = langStatus.filter((l) => l.essential && !l.installed);
@@ -218,7 +229,7 @@ $("langInstall").addEventListener("click", async () => {
   } catch (err) {
     renderLangBar(String(err), true);
   }
-});
+}
 window.__TAURI__.event.listen("ocr-langs-changed", loadLangStatus);
 
 // ---------- 視窗置頂（預設開啟）----------
