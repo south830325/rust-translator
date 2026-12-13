@@ -260,6 +260,9 @@ engineSel.addEventListener("change", renderStyleBadge);
 renderStyleBadge();
 
 // ---------- 全域快捷鍵「翻譯剪貼簿」：Rust 讀好剪貼簿、打開這個視窗後送過來 ----------
+// 切換設定檔（Dock 的帳戶卡片）後重新載入，讀新的設定
+window.__TAURI__.event.listen("profile-changed", () => location.reload());
+
 window.__TAURI__.event.listen("translate-text", (e) => {
   const text = String(e.payload || "").trim();
   if (!text) return setStatus("剪貼簿裡沒有文字", true);

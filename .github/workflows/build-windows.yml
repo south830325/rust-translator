@@ -31,6 +31,11 @@ jobs:
       - name: 編譯並打包
         working-directory: src-tauri
         run: cargo tauri build
+        env:
+          # 登入用的用戶端 ID：在 GitHub 的 Settings → Secrets and variables → Actions 新增（沒設定也能編譯）
+          MT_GOOGLE_CLIENT_ID: ${{ secrets.MT_GOOGLE_CLIENT_ID }}
+          MT_GOOGLE_CLIENT_SECRET: ${{ secrets.MT_GOOGLE_CLIENT_SECRET }}
+          MT_MICROSOFT_CLIENT_ID: ${{ secrets.MT_MICROSOFT_CLIENT_ID }}
 
       - name: 上傳執行檔與安裝檔
         uses: actions/upload-artifact@v4

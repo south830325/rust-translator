@@ -850,6 +850,7 @@ function setMode(m) {
   $("max").textContent = MAX;
   if (TAURI) {
     TAURI.event.listen("overlay-mode", (e) => setMode(e.payload));
+    TAURI.event.listen("profile-changed", () => location.reload()); // 切換設定檔
     TAURI.event.listen("overlay-hover", (e) => setHover(e.payload));
     TAURI.event.listen("overlay-edge", (e) => setEdge(e.payload));
     TAURI.event.listen("ocr-langs-changed", refreshLangMarks);

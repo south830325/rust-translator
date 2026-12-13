@@ -72,6 +72,50 @@ Dock 的拼圖圖示可以安裝自訂插件（一個 `.js` 檔），擴充 Dock
 
 怎麼寫插件、API 與權限說明見 [plugins/README.md](plugins/README.md)。
 
+## 帳戶與設定檔
+
+點 Dock 的人像圖示。
+
+### 設定檔（不用登入）
+
+- 每組設定檔各自保存：工作區域、翻譯引擎與語言、快捷鍵、Dock 設定、插件、俚語模式。適合「每個遊戲一組」。
+- 「＋ 複製目前的設定」建立新的一組；點一下就切換（所有視窗會重新載入）；✎ 重新命名；✕ 刪除（按兩次確認）。
+- 「匯出」存成 `.json` 檔，可以分享給朋友；「匯入…」加進來。匯出的檔案**不含 API 金鑰**。
+- **API 金鑰所有設定檔共用**，只要填一次。
+
+### 帳戶與雲端同步（Google / Microsoft 登入）
+
+- 用瀏覽器登入（OAuth 2.0 + PKCE），程式拿不到你的密碼；登入憑證存在 Windows「認證管理員」。
+- 同步資料存在**你自己的** Google 雲端硬碟／OneDrive 的「App 專用隱藏資料夾」（只有這個程式讀得到），不需要另外的伺服器。
+- 「上傳到雲端」把全部設定檔整份上傳；另一台電腦登入同一個帳戶後按「從雲端下載」（會覆蓋本機，下載前自動備份一份到 `profilesBackup`）。
+- 勾選「一起同步 API 金鑰」時，金鑰會先用**同步密碼**加密（PBKDF2-SHA256 21 萬次 + AES-256-GCM）才上傳；每台電腦輸入同一組密碼才解得開。密碼不會被儲存。
+
+#### 申請用戶端 ID（只要做一次，免費）
+
+Google 和 Microsoft 要求每個 App 自己申請。申請好後，有兩種用法：
+
+- **自己用**：填到帳戶卡片的「進階：自訂用戶端 ID」。
+- **發佈給別人用**：在 GitHub 專案的 **Settings → Secrets and variables → Actions** 新增 `MT_GOOGLE_CLIENT_ID`、`MT_GOOGLE_CLIENT_SECRET`、`MT_MICROSOFT_CLIENT_ID`，之後自動編譯出來的程式就內建了。
+
+**Google**
+
+1. 到 [Google Cloud Console](https://console.cloud.google.com/) 建立專案。
+2. 「API 和服務 → 程式庫」啟用 **Google Drive API**。
+3. 「OAuth 同意畫面」：使用者類型選「外部」，加入範圍 `.../auth/drive.appdata`、`openid`、`email`、`profile`。測試階段要把自己的 Gmail 加到「測試使用者」。
+4. 「憑證 → 建立憑證 → OAuth 用戶端 ID」，應用程式類型選 **電腦版應用程式（Desktop app）**，取得「用戶端 ID」和「用戶端密碼」（桌面 App 的密碼不算機密，Google 官方允許放在程式裡）。
+
+**Microsoft**
+
+1. 到 [Azure 入口網站 → 應用程式註冊](https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade) →「新增註冊」。
+2. 支援的帳戶類型選「**任何組織目錄中的帳戶及個人 Microsoft 帳戶**」。
+3. 重新導向 URI 選「**公用用戶端/原生 (行動和桌面)**」，填 `http://localhost`。
+4. 「API 權限」加入 Microsoft Graph 的委派權限：`User.Read`、`Files.ReadWrite.AppFolder`、`offline_access`。
+5. 複製「應用程式（用戶端）識別碼」。
+
+### 會員／付費方案
+
+需要伺服器（驗證會員身分）和金流，目前還沒有。之後選定伺服器（例如 Supabase）再加上。
+
 ## 全域快捷鍵
 
 在任何程式裡按都有效（遊戲、瀏覽器在前景也可以）。點 Dock 的鍵盤圖示可以自訂：點按鍵框，再按下新的組合；Backspace 清除、Esc 取消、「還原預設」回到預設值。

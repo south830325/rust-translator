@@ -60,6 +60,53 @@
     </div>
   </section>
 
+  <!-- 帳戶、設定檔、雲端同步 -->
+  <section id="accountPanel" class="popover" hidden>
+    <header>
+      <div class="p-icon">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+      </div>
+      <div>
+        <h2>帳戶與設定檔</h2>
+        <p>多組設定一鍵切換；登入後可同步到自己的雲端硬碟</p>
+      </div>
+    </header>
+    <hr />
+
+    <div class="ac-title">設定檔</div>
+    <div id="profList"></div>
+    <div class="ac-row">
+      <button id="profNew" class="pbtn small">＋ 複製目前的設定</button>
+      <button id="profExport" class="pbtn small">匯出</button>
+      <button id="profImport" class="pbtn small">匯入…</button>
+      <input id="profImportInput" type="file" accept=".json,application/json" hidden />
+    </div>
+    <p class="ac-note">每組設定檔各自保存：工作區域、翻譯引擎與語言、快捷鍵、Dock、插件、俚語模式。API 金鑰所有設定檔共用。</p>
+
+    <hr />
+    <div class="ac-title">帳戶</div>
+    <div id="acBox"></div>
+
+    <div id="syncBox" hidden>
+      <div class="ac-title" style="margin-top:12px">雲端同步</div>
+      <label class="ac-check"><input id="syncKeys" type="checkbox" /> 一起同步 API 金鑰（用同步密碼加密）</label>
+      <input id="syncPass" type="password" class="ac-input" placeholder="同步密碼（每台電腦要輸入同一組）" autocomplete="off" hidden />
+      <div class="ac-row">
+        <button id="syncUp" class="pbtn small primary">上傳到雲端</button>
+        <button id="syncDown" class="pbtn small">從雲端下載</button>
+      </div>
+      <p id="syncMsg" class="ac-note"></p>
+    </div>
+
+    <details class="ac-adv">
+      <summary>進階：自訂用戶端 ID</summary>
+      <p class="ac-note">Google / Microsoft 要求每個 App 自己申請（免費），步驟見 README「帳戶與雲端同步」。</p>
+      <input id="cidGoogle" class="ac-input" placeholder="Google 用戶端 ID" spellcheck="false" />
+      <input id="csGoogle" class="ac-input" placeholder="Google 用戶端密碼（桌面 App 類型會給）" spellcheck="false" />
+      <input id="cidMicrosoft" class="ac-input" placeholder="Microsoft 應用程式（用戶端）ID" spellcheck="false" />
+    </details>
+  </section>
+
   <!-- 全域快捷鍵 -->
   <section id="keysPanel" class="popover" hidden>
     <header>
@@ -127,6 +174,7 @@
 
   <script src="dock.js"></script>
   <script src="keys.js"></script>
+  <script src="account.js"></script>
   <script src="plugins.js"></script>
 </body>
 </html>

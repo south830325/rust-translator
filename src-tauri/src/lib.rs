@@ -1,3 +1,4 @@
+mod account;
 mod dock;
 mod ocr;
 mod overlay;
@@ -71,6 +72,12 @@ pub fn run() {
         )
         .invoke_handler(tauri::generate_handler![
             app_build,
+            account::account_providers,
+            account::account_login,
+            account::account_status,
+            account::account_logout,
+            account::cloud_upload,
+            account::cloud_download,
             shortcuts::shortcuts_apply,
             shortcuts::shortcuts_suspend,
             list_engines,
@@ -92,6 +99,7 @@ pub fn run() {
         // 共用狀態要在建立視窗之前註冊：設定檔裡的視窗會比 setup 更早建立，
         // 視窗一載入就可能呼叫用到這些狀態的指令（例如主視窗的置頂開關）
         .manage(overlay::OverlayState::default())
+        .manage(account::AccountState::default())
         .manage(shortcuts::ShortcutMap::default())
         .manage(dock::DockState::default())
         .setup(|app| {

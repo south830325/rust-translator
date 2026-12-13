@@ -44,6 +44,7 @@ const ICON = {
   refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   power: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   keyboard: '<rect x="2" y="6" width="20" height="13" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 15h10"/>',
   puzzle: '<path d="M9 3h4v2.5a1.5 1.5 0 0 0 3 0V3h3a2 2 0 0 1 2 2v3h-2.5a1.5 1.5 0 0 0 0 3H21v3a2 2 0 0 1-2 2h-3v-2.5a1.5 1.5 0 0 0-3 0V16H9v-3H6.5a1.5 1.5 0 0 1 0-3H9z"/>',
 };
@@ -74,6 +75,8 @@ const BASE_ITEMS = [
   "divider",
   { id: "plugins", color: "g-teal", label: "插件", hint: "安裝與管理", icon: () => ICON.puzzle,
     active: () => !$("pluginPanel").hidden, run: () => window.PluginHost?.toggleManager() },
+  { id: "account", color: "g-amber", label: "帳戶與設定檔", hint: () => window.Account?.hint() || "", icon: () => ICON.user,
+    active: () => !$("accountPanel").hidden, run: () => window.Account?.toggle() },
   { id: "keys", color: "g-indigo", label: "全域快捷鍵", hint: "自訂按鍵", icon: () => ICON.keyboard,
     active: () => !$("keysPanel").hidden, run: () => window.Keys?.toggle() },
   { id: "settings", color: "g-gray", label: "Dock 設定", icon: () => ICON.gear,
