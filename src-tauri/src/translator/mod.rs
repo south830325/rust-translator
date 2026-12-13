@@ -187,7 +187,7 @@ pub fn http() -> &'static reqwest::Client {
     CLIENT.get_or_init(|| {
         reqwest::Client::builder()
             .timeout(Duration::from_secs(30))
-            .user_agent("rust-translator/0.1")
+            .user_agent("mask-translator/0.1")
             .build()
             .expect("build http client")
     })

@@ -1,4 +1,4 @@
-; Rust Translator installer hooks
+; Mask Translator installer hooks
 ; After installing, download the default OCR languages for Windows' built-in text recognition:
 ; zh-TW, zh-CN, en-US, ja-JP, de-DE, fr-FR, es-ES (only the ones that are missing).
 ; Windows asks for administrator permission once. If the user says no, the app will offer

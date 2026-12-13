@@ -801,7 +801,7 @@ function setEdge(atEdge) {
     const n = state.regions.length;
     const auto = state.regions.filter((r) => r.refresh !== 0).length;
     const m = mode === "edit" ? "編輯中" : "已鎖定";
-    $("workTag").textContent = `Rust Translator 工作中 · ${n} 個區域（${auto} 個自動翻譯）· ${m}`;
+    $("workTag").textContent = `Mask Translator 工作中 · ${n} 個區域（${auto} 個自動翻譯）· ${m}`;
     document.body.classList.add("at-edge");
   } else {
     // 離開邊緣後再停留一下才淡出

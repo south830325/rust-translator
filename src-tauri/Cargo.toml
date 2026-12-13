@@ -1,11 +1,11 @@
 [package]
-name = "rust-translator"
+name = "mask-translator"
 version = "0.1.0"
 description = "A desktop translator built with Rust + Tauri"
 edition = "2021"
 
 [lib]
-name = "rust_translator_lib"
+name = "mask_translator_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
