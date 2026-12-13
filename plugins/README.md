@@ -52,6 +52,7 @@ plugin({
 | `clipboard` | `api.clipboard.readText()`、`api.clipboard.writeText()` |
 | `overlay` | `api.overlay.*`：編輯、鎖定、隱藏工作區域，全部刷新 |
 | `network` | 允許 `fetch()` 連到 `https://` 網站（沒有這個權限時，所有網路連線都會被擋） |
+| `style` | `api.style.*`：設定「翻譯風格」，AI 翻譯時自動附加指示和詞庫（主視窗、工作區域、插件翻譯都會套用） |
 
 沒宣告的權限，呼叫時會丟出錯誤。
 
@@ -77,6 +78,12 @@ await api.overlay.refreshAll()                                   // 全部區域
 await api.storage.get("key")                                     // 插件自己的儲存空間（約 200 KB）
 await api.storage.set("key", 任意可 JSON 化的值)                  // 設成 null 代表刪除
 
+await api.style.set({ label, prompt, glossary })                // 開啟翻譯風格（取代之前的設定）
+  // label：顯示在主視窗頁尾的名稱；prompt：額外指示（最多 2000 字）
+  // glossary：[["原文", "譯法"], ...]，翻譯時只會送出「這段文字裡有出現」的詞（每次最多 60 個）
+await api.style.clear()                                          // 取消自己設定的風格
+await api.style.get()                                            // → { active, mine, by, aiEngine }
+
 await api.ui.resize(400)                                         // 調整插件視窗高度（80~560）
 await api.ui.close()                                             // 關閉插件視窗
 ```
@@ -88,8 +95,15 @@ await api.ui.close()                                             // 關閉插件
 - 插件只能透過上面的 API 做事，Dock 每次都會檢查權限；插件無法冒充其他插件。
 - 雖然有隔離，仍建議**只安裝你信任的插件**：例如有 `clipboard` 和 `network` 權限的插件，技術上可以把剪貼簿內容傳到網路上。
 
+### 翻譯風格的規則
+
+- 同一時間只有一個插件的風格生效（後設定的取代先設定的）。插件**停用或移除**時，它設定的風格會自動取消。
+- 只有「AI 翻譯（OpenAI 相容）」引擎會套用；Google、DeepL 等一般引擎沒辦法接受指示，會照常翻譯。
+- 英文詞比對時會對齊單字：2 個字母以下要整個單字（`GG` 不會比對到 `eggs`），3 個字母以上允許字尾（`nerf` 會比對到 `nerfed`）。
+
 ## 範例
 
+- [slang-core.js](slang-core.js)：**翻譯品質核心**（俚語模式）：情境詞庫包（二次元/動漫、歐美遊戲圈、Reddit/推特迷因、日文網路流行語）+ 可編輯的 AI 潤飾提示詞（style）
 - [clipboard-translate.js](clipboard-translate.js)：剪貼簿翻譯（translate、clipboard）
 - [overlay-toggle.js](overlay-toggle.js)：遮罩快速切換，沒有畫面（overlay）
 - [sticky-note.js](sticky-note.js)：便利貼，自動儲存（不需權限）

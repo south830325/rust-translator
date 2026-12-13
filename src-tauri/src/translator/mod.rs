@@ -51,6 +51,77 @@ pub struct EngineConfig {
     pub model: Option<String>,
 }
 
+/// 翻譯風格：由插件（例如「翻譯品質核心」）設定，附加在 AI 翻譯的指令後面。
+/// 一般翻譯引擎（Google、DeepL…）沒有辦法接受指令，會忽略。
+#[derive(Debug, Default, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TranslateStyle {
+    /// 額外指示，例如「保留網路迷因、遊戲黑話與口語語氣，不要直譯」
+    #[serde(default)]
+    pub prompt: String,
+    /// 詞庫：[原文, 建議譯法]
+    #[serde(default)]
+    pub glossary: Vec<(String, String)>,
+}
+
+impl TranslateStyle {
+    pub const MAX_PROMPT: usize = 2000;
+    pub const MAX_TERMS: usize = 60;
+
+    /// 組成要附加在 system prompt 後面的文字。
+    /// 詞庫只放「這段文字裡真的有出現」的詞（不分大小寫），避免整本詞庫塞給模型。
+    pub fn instructions(&self, text: &str) -> Option<String> {
+        let prompt: String = self.prompt.trim().chars().take(Self::MAX_PROMPT).collect();
+        let lower = text.to_lowercase();
+        let terms: Vec<String> = self
+            .glossary
+            .iter()
+            .map(|(a, b)| (a.trim(), b.trim()))
+            .filter(|(a, b)| !a.is_empty() && !b.is_empty() && a.chars().count() <= 80)
+            .filter(|(a, _)| contains_term(&lower, &a.to_lowercase()))
+            .take(Self::MAX_TERMS)
+            .map(|(a, b)| format!("- {a} → {}", b.chars().take(120).collect::<String>()))
+            .collect();
+        if prompt.is_empty() && terms.is_empty() {
+            return None;
+        }
+        let mut out = String::new();
+        if !prompt.is_empty() {
+            out.push_str("Additional style instructions from the user:\n");
+            out.push_str(&prompt);
+        }
+        if !terms.is_empty() {
+            if !out.is_empty() {
+                out.push_str("\n\n");
+            }
+            out.push_str(
+                "Glossary of slang / jargon found in this text. Prefer these renderings, \
+                 adapting them naturally to the sentence:\n",
+            );
+            out.push_str(&terms.join("\n"));
+        }
+        Some(out)
+    }
+}
+
+/// 文字裡有沒有這個詞。英文詞要對齊單字開頭（"l" 不會比對到 "hello"）；
+/// 3 個字母以上的英文詞允許後面接字尾（"nerf" 可以比對到 "nerfed"），
+/// 2 個字母以下的要整個單字（"op"、"gg"、"w"）。中日文直接找子字串。
+fn contains_term(text: &str, term: &str) -> bool {
+    if !term.is_ascii() {
+        return text.contains(term);
+    }
+    let is_word = |c: char| c.is_ascii_alphanumeric();
+    let whole = term.chars().count() <= 2;
+    text.match_indices(term).any(|(i, _)| {
+        let before = text[..i].chars().next_back();
+        let after = text[i + term.len()..].chars().next();
+        let start_ok = !(before.is_some_and(is_word) && term.starts_with(is_word));
+        let end_ok = !whole || !(after.is_some_and(is_word) && term.ends_with(is_word));
+        start_ok && end_ok
+    })
+}
+
 impl EngineConfig {
     /// 取出非空字串
     pub fn get(v: &Option<String>) -> Option<&str> {
@@ -168,13 +239,17 @@ pub fn registry() -> Vec<EngineInfo> {
 }
 
 /// 依 id 建立引擎
-pub fn build(id: &str, cfg: EngineConfig) -> Result<Box<dyn Translator>, TranslateError> {
+pub fn build(
+    id: &str,
+    cfg: EngineConfig,
+    style: Option<TranslateStyle>,
+) -> Result<Box<dyn Translator>, TranslateError> {
     Ok(match id {
         "google_free" => Box::new(google_free::GoogleFree),
         "google_cloud" => Box::new(google_cloud::GoogleCloud::new(cfg)?),
         "deepl" => Box::new(deepl::DeepL::new(cfg)?),
         "microsoft" => Box::new(microsoft::Microsoft::new(cfg)?),
-        "openai" => Box::new(openai::OpenAi::new(cfg)?),
+        "openai" => Box::new(openai::OpenAi::new(cfg, style)?),
         "libre" => Box::new(libre::Libre::new(cfg)?),
         "mymemory" => Box::new(mymemory::MyMemory),
         other => return Err(TranslateError::UnknownEngine(other.into())),
@@ -199,4 +274,55 @@ pub async fn api_error(res: reqwest::Response) -> TranslateError {
     let body = res.text().await.unwrap_or_default();
     let body: String = body.chars().take(300).collect();
     TranslateError::Api(format!("{status} {body}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TranslateStyle;
+
+    fn style() -> TranslateStyle {
+        TranslateStyle {
+            prompt: "保留網路迷因與口語語氣，不要直譯".into(),
+            glossary: vec![
+                ("nerf".into(), "削弱".into()),
+                ("GG".into(), "GG（認輸）".into()),
+                ("ツンデレ".into(), "傲嬌".into()),
+            ],
+        }
+    }
+
+    #[test]
+    fn glossary_only_includes_terms_in_text() {
+        let s = style()
+            .instructions("They NERFED my main again, gg")
+            .unwrap();
+        assert!(s.contains("不要直譯"));
+        assert!(s.contains("- nerf → 削弱"));
+        assert!(s.contains("- GG → GG（認輸）"));
+        assert!(!s.contains("傲嬌"));
+    }
+
+    #[test]
+    fn short_english_terms_need_whole_words() {
+        use super::contains_term as has;
+        assert!(has("gg wp", "gg"));
+        assert!(!has("eggs", "gg"));
+        assert!(has("big w for us", "w"));
+        assert!(!has("hello world", "l"));
+        assert!(has("they nerfed it", "nerf"));
+        assert!(!has("unnerfable", "nerf"));
+        assert!(has("so based.", "based"));
+        assert!(has("ツンデレすぎ", "ツンデレ"));
+    }
+
+    #[test]
+    fn empty_style_adds_nothing() {
+        let empty = TranslateStyle::default();
+        assert!(empty.instructions("hello").is_none());
+        let only_terms = TranslateStyle {
+            prompt: " ".into(),
+            ..style()
+        };
+        assert!(only_terms.instructions("nothing relevant").is_none());
+    }
 }

@@ -1,7 +1,9 @@
 //! AI 翻譯：任何 OpenAI 相容的 Chat Completions API
 //! 例如 OpenAI、DeepSeek、通義千問（DashScope 相容模式）、本機 Ollama / LM Studio
 
-use super::{api_error, http, EngineConfig, TranslateError, TranslateResult, Translator};
+use super::{
+    api_error, http, EngineConfig, TranslateError, TranslateResult, TranslateStyle, Translator,
+};
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::json;
@@ -10,10 +12,11 @@ pub struct OpenAi {
     base_url: String,
     api_key: Option<String>,
     model: String,
+    style: Option<TranslateStyle>,
 }
 
 impl OpenAi {
-    pub fn new(cfg: EngineConfig) -> Result<Self, TranslateError> {
+    pub fn new(cfg: EngineConfig, style: Option<TranslateStyle>) -> Result<Self, TranslateError> {
         let base_url = EngineConfig::get(&cfg.base_url)
             .unwrap_or("https://api.openai.com/v1")
             .trim_end_matches('/')
@@ -26,6 +29,7 @@ impl OpenAi {
             base_url,
             api_key,
             model,
+            style,
         })
     }
 }
@@ -75,12 +79,22 @@ impl Translator for OpenAi {
         } else {
             lang_name(source).to_string()
         };
-        let system = format!(
+        let mut system = format!(
             "You are a professional translator. Translate the user's text from {from} into {}. \
              Keep the original meaning, tone and formatting. \
              Output ONLY the translation, with no explanations or quotes.",
             lang_name(target)
         );
+        // 插件設定的翻譯風格（俚語模式、詞庫）
+        let styled = self.style.as_ref().and_then(|s| s.instructions(text));
+        if let Some(extra) = &styled {
+            system.push_str("\n\n");
+            system.push_str(extra);
+            system.push_str(
+                "\n\nWhatever the style, still output ONLY the translation, \
+                 keeping the same number of lines as the input.",
+            );
+        }
 
         let mut req = http()
             .post(format!("{}/chat/completions", self.base_url))
@@ -110,7 +124,11 @@ impl Translator for OpenAi {
 
         Ok(TranslateResult {
             text,
-            engine: format!("{} · {}", self.name(), self.model),
+            engine: if styled.is_some() {
+                format!("{} · {} · 風格", self.name(), self.model)
+            } else {
+                format!("{} · {}", self.name(), self.model)
+            },
             detected_source: None,
         })
     }

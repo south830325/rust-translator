@@ -73,3 +73,7 @@ footer { gap: 12px; }
 
 /* 版本編號：小字，確認執行中的是哪一版 */
 .build { margin-left: auto; font-size: 11px; opacity: .55; white-space: nowrap; }
+
+/* 翻譯風格（插件開啟的俚語模式等） */
+.style-badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #ede9fe; color: #5b21b6; white-space: nowrap; }
+.style-badge.off { background: #f1f5f9; color: #64748b; }

@@ -565,6 +565,16 @@ function mainSettings() {
 const nextFrame = () => new Promise((res) => requestAnimationFrame(() => res()));
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 
+// 插件設定的翻譯風格（俚語模式、詞庫）；只有 AI 引擎會用到，其他引擎會忽略
+function activeStyle() {
+  try {
+    const s = JSON.parse(localStorage.getItem("translateStyle") || "null");
+    return s && (s.prompt || s.glossary?.length) ? { prompt: s.prompt || "", glossary: s.glossary || [] } : null;
+  } catch (e) {
+    return null;
+  }
+}
+
 // ---------- 擷取時不要拍到自己的遮罩和譯文 ----------
 let restoreCapture = null;
 function hideForCapture(req) {
@@ -649,7 +659,8 @@ async function runRegion(r) {
     x.emptyCount = 0;
     // 文字和翻譯設定都沒變 → 不重複翻譯（省 API 額度），但位置可能變了，要更新。
     // 比對時忽略空白差異，OCR 偶爾多一個少一個空白不會造成重新翻譯
-    const key = [text.replace(/\s+/g, ""), lang, s.target, s.engine].join("|");
+    const style = s.engine === "openai" ? activeStyle() : null;
+    const key = [text.replace(/\s+/g, ""), lang, s.target, s.engine, style ? JSON.stringify(style) : ""].join("|");
     x.text = text;
     if (key === x.key) {
       if (x.lineTrans && lines.length === x.lineTrans.length) x.lines = lines;
@@ -657,7 +668,7 @@ async function runRegion(r) {
     }
     // 所有行一起翻（保留上下文），再依換行拆回每一行
     const res = await invoke("translate", {
-      req: { text, source: lang, target: s.target, engine: s.engine, config: s.config },
+      req: { text, source: lang, target: s.target, engine: s.engine, config: s.config, style },
     });
     const parts = res.text.split(/\r?\n/);
     x.translated = res.text;

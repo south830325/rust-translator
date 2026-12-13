@@ -104,6 +104,7 @@ async function doTranslate() {
         target: target.value,
         engine: engineSel.value,
         config: configOf(engineSel.value),
+        style: activeStyle(),
       },
     });
     output.value = res.text;
@@ -231,6 +232,32 @@ async function installMissing() {
   }
 }
 window.__TAURI__.event.listen("ocr-langs-changed", loadLangStatus);
+
+// 插件設定的翻譯風格（俚語模式、詞庫）；只有 AI 引擎會用到，其他引擎會忽略
+function activeStyle() {
+  try {
+    const s = JSON.parse(localStorage.getItem("translateStyle") || "null");
+    return s && (s.prompt || s.glossary?.length) ? { prompt: s.prompt || "", glossary: s.glossary || [] } : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// 頁尾顯示目前的翻譯風格（由哪個插件開啟），非 AI 引擎時提示不會生效
+function renderStyleBadge() {
+  let st = null;
+  try { st = JSON.parse(localStorage.getItem("translateStyle") || "null"); } catch (e) { /* 無效就當作沒有 */ }
+  const el = $("styleBadge");
+  el.hidden = !st;
+  if (!st) return;
+  const ai = engineSel.value === "openai";
+  el.textContent = `${st.icon || "🎨"} ${st.label || "翻譯風格"}${ai ? "" : "（AI 引擎才會生效）"}`;
+  el.classList.toggle("off", !ai);
+  el.title = `由插件「${st.ownerName || st.owner}」開啟。${ai ? "AI 翻譯時會自動附加指示和詞庫。" : "目前的翻譯引擎不是 AI，所以不會套用。"}`;
+}
+addEventListener("storage", (e) => { if (e.key === "translateStyle") renderStyleBadge(); });
+engineSel.addEventListener("change", renderStyleBadge);
+renderStyleBadge();
 
 // ---------- 視窗置頂（預設開啟）----------
 function applyPin() {

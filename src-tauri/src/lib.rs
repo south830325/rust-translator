@@ -5,7 +5,7 @@ mod translator;
 
 use serde::Deserialize;
 use tauri::Manager;
-use translator::{EngineConfig, EngineInfo, TranslateResult};
+use translator::{EngineConfig, EngineInfo, TranslateResult, TranslateStyle};
 
 /// 前端傳進來的翻譯請求
 #[derive(Debug, Deserialize)]
@@ -17,9 +17,11 @@ struct TranslateRequest {
     engine: String, // 引擎 id，見 translator::registry()
     #[serde(default)]
     config: EngineConfig,
+    /// 翻譯風格（插件設定的俚語模式、詞庫等）；只有 AI 引擎會用到
+    #[serde(default)]
+    style: Option<TranslateStyle>,
 }
 
-/// 列出所有可用的翻譯引擎與其設定欄位，前端據此產生下拉選單
 /// 版本編號（例如「0b066e7 12/12 20:40」），用來確認執行中的是哪一版
 #[tauri::command]
 fn app_build() -> String {
@@ -30,6 +32,7 @@ fn app_build() -> String {
     )
 }
 
+/// 列出所有可用的翻譯引擎與其設定欄位，前端據此產生下拉選單
 #[tauri::command]
 fn list_engines() -> Vec<EngineInfo> {
     translator::registry()
@@ -46,7 +49,8 @@ async fn translate(req: TranslateRequest) -> Result<TranslateResult, String> {
         return Err("來源語言和目標語言相同".into());
     }
 
-    let engine = translator::build(&req.engine, req.config).map_err(|e| e.to_string())?;
+    let engine =
+        translator::build(&req.engine, req.config, req.style).map_err(|e| e.to_string())?;
     engine
         .translate(text, &req.source, &req.target)
         .await
