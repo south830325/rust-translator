@@ -23,6 +23,7 @@ thiserror = "2"
 xcap = "0.7"
 image = { version = "0.25", default-features = false, features = ["png"] }
 tauri-plugin-clipboard-manager = "2"
+tauri-plugin-global-shortcut = "2"
 
 [target.'cfg(windows)'.dependencies]
 # Windows 內建 OCR（Windows.Media.Ocr）

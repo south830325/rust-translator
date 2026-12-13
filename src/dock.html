@@ -60,6 +60,25 @@
     </div>
   </section>
 
+  <!-- 全域快捷鍵 -->
+  <section id="keysPanel" class="popover" hidden>
+    <header>
+      <div class="p-icon">
+        <svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 15h10"/></svg>
+      </div>
+      <div>
+        <h2>全域快捷鍵</h2>
+        <p>在任何程式裡按都有效；點按鍵框後按下新的組合</p>
+      </div>
+    </header>
+    <hr />
+    <div id="keyList"></div>
+    <p id="keyHint" class="key-hint">Backspace 清除．Esc 取消．至少要含 Ctrl、Alt、Shift 或 Win（F1~F12 可單獨使用）</p>
+    <div class="key-foot">
+      <button id="keyReset" class="pbtn small">還原預設</button>
+    </div>
+  </section>
+
   <!-- 插件管理 -->
   <section id="pluginPanel" class="popover" hidden>
     <header>
@@ -107,6 +126,7 @@
   <div id="dockToast" hidden></div>
 
   <script src="dock.js"></script>
+  <script src="keys.js"></script>
   <script src="plugins.js"></script>
 </body>
 </html>

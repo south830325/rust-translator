@@ -259,6 +259,15 @@ addEventListener("storage", (e) => { if (e.key === "translateStyle") renderStyle
 engineSel.addEventListener("change", renderStyleBadge);
 renderStyleBadge();
 
+// ---------- 全域快捷鍵「翻譯剪貼簿」：Rust 讀好剪貼簿、打開這個視窗後送過來 ----------
+window.__TAURI__.event.listen("translate-text", (e) => {
+  const text = String(e.payload || "").trim();
+  if (!text) return setStatus("剪貼簿裡沒有文字", true);
+  input.value = text.slice(0, 5000);
+  input.dispatchEvent(new Event("input"));
+  doTranslate();
+});
+
 // ---------- 視窗置頂（預設開啟）----------
 function applyPin() {
   const on = store.pinMain ?? true;

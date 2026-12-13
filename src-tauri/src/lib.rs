@@ -1,6 +1,7 @@
 mod dock;
 mod ocr;
 mod overlay;
+mod shortcuts;
 mod translator;
 
 use serde::Deserialize;
@@ -62,8 +63,16 @@ pub fn run() {
     tauri::Builder::default()
         // 剪貼簿（給 Dock 插件用；權限只開給 dock 視窗，見 capabilities/dock-plugins.json）
         .plugin(tauri_plugin_clipboard_manager::init())
+        // 全域快捷鍵（按鍵設定由 Dock 傳進來，見 shortcuts.rs）
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(shortcuts::handle)
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![
             app_build,
+            shortcuts::shortcuts_apply,
+            shortcuts::shortcuts_suspend,
             list_engines,
             translate,
             overlay::overlay_show,
@@ -83,6 +92,7 @@ pub fn run() {
         // 共用狀態要在建立視窗之前註冊：設定檔裡的視窗會比 setup 更早建立，
         // 視窗一載入就可能呼叫用到這些狀態的指令（例如主視窗的置頂開關）
         .manage(overlay::OverlayState::default())
+        .manage(shortcuts::ShortcutMap::default())
         .manage(dock::DockState::default())
         .setup(|app| {
             dock::init(app.handle())?;
