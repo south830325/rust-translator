@@ -47,20 +47,39 @@ jobs:
           MT_GOOGLE_CLIENT_SECRET: ${{ secrets.MT_GOOGLE_CLIENT_SECRET }}
           MT_MICROSOFT_CLIENT_ID: ${{ secrets.MT_MICROSOFT_CLIENT_ID }}
 
-      - name: 整理免安裝版（exe + 內建 OCR 資料夾，要放在一起）
+      - name: 整理下載檔（安裝檔、免安裝版分開，各自只下載需要的）
         shell: pwsh
         run: |
-          $p = "dist/Mask Translator 免安裝版"
+          New-Item -ItemType Directory -Force dist/setup, dist/msi | Out-Null
+          Copy-Item src-tauri/target/release/bundle/nsis/*.exe dist/setup/
+          Copy-Item src-tauri/target/release/bundle/msi/*.msi dist/msi/
+          # 免安裝版：exe 和 ocr 資料夾要放在一起
+          $p = "dist/portable/Mask Translator 免安裝版"
           New-Item -ItemType Directory -Force $p | Out-Null
           Copy-Item src-tauri/target/release/mask-translator.exe $p
           Copy-Item src-tauri/ocr $p -Recurse
           Remove-Item "$p/ocr/README.md"
-          Copy-Item src-tauri/target/release/bundle/nsis/*.exe dist/
-          Copy-Item src-tauri/target/release/bundle/msi/*.msi dist/
-          Get-ChildItem dist -Recurse -File | Measure-Object Length -Sum | ForEach-Object { "全部 {0:N0} MB" -f ($_.Sum / 1MB) }
+          Get-ChildItem dist -Recurse -File | Sort-Object Length -Descending | Select-Object -First 8 |
+            ForEach-Object { "{0,8:N1} MB  {1}" -f ($_.Length / 1MB), $_.Name }
 
-      - name: 上傳安裝檔與免安裝版
+      # 分成三個下載：一般人只要下載「安裝檔」
+      - name: 上傳安裝檔（建議）
         uses: actions/upload-artifact@v4
         with:
-          name: mask-translator-windows
-          path: dist/
+          name: 1-安裝檔-setup
+          path: dist/setup/
+          compression-level: 0   # 安裝檔本身已壓縮，再壓只會變慢
+
+      - name: 上傳免安裝版
+        uses: actions/upload-artifact@v4
+        with:
+          name: 2-免安裝版-portable
+          path: dist/portable/
+          compression-level: 9
+
+      - name: 上傳 MSI 安裝檔（公司電腦部署用）
+        uses: actions/upload-artifact@v4
+        with:
+          name: 3-msi
+          path: dist/msi/
+          compression-level: 0

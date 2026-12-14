@@ -2,6 +2,18 @@
 
 用 **Rust + Tauri 2** 寫的桌面翻譯軟件模板。介面用原生 HTML/CSS/JS（不需要 Node.js），翻譯邏輯全部在 Rust 端。
 
+## 下載（Windows）
+
+到 GitHub 專案的 **Actions** → 最新一次綠色 ✓ 的「編譯 Windows 版」→ 頁面最下面 **Artifacts**：
+
+| 下載 | 內容 | 誰需要 |
+|---|---|---|
+| **1-安裝檔-setup** | `Mask Translator_x.x.x_x64-setup.exe` | 一般使用者（建議） |
+| 2-免安裝版-portable | `mask-translator.exe` + `ocr` 資料夾（兩個要放在一起） | 不想安裝、放隨身碟 |
+| 3-msi | `.msi` 安裝檔 | 公司用群組原則大量部署 |
+
+三個功能完全一樣，只要下載其中一個。
+
 ## 專案結構
 
 ```
@@ -240,7 +252,7 @@ Google 和 Microsoft 要求每個 App 自己申請。申請好後，有兩種用
   - 中文、日文用高準確度模型；英、德、法、西用快速模型。
   - **Windows 內建 OCR**（預設引擎）：如果某個語言有裝 Windows 語言套件就用 Windows 的（比較快），沒有裝就自動改用內建的 Tesseract。
   - 主視窗的「辨識語言」列：✓ 實線 = Windows 語言套件，✓ 虛線 = 內建。想要更快，可以按「安裝 Windows 語言套件（選用）」，不裝也完全能用。
-  - **免安裝版**：下載的壓縮檔裡有「Mask Translator 免安裝版」資料夾，`mask-translator.exe` 要和旁邊的 `ocr` 資料夾放在一起。
+  - **免安裝版**（下載「2-免安裝版-portable」）：`mask-translator.exe` 要和旁邊的 `ocr` 資料夾放在一起。
   - 也可以自己用系統管理員 PowerShell 安裝，例如日文：`Add-WindowsCapability -Online -Name "Language.OCR~~~ja-JP~0.0.1.0"`
 - **Tesseract**（所有平台）：Windows 版已內建上面 7 種語言；其他語言（例如韓文）可以自行安裝 Tesseract 與語言資料，程式會自動找到 `C:\Program Files\Tesseract-OCR`。
 
