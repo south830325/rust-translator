@@ -33,7 +33,7 @@ const state = {
   regions: (saved.regions ?? []).map((r) => ({ ...BASE_DEFAULTS, ...r })),
   defaults: { ...BASE_DEFAULTS, ...saved.defaults },
   pinLabels: saved.pinLabels ?? false, // false：標籤平時隱藏，滑鼠移進區域才顯示
-  frame: saved.frame ?? true, // 遮罩底框：用不透明的遮罩顏色畫一圈框線（透明度 0 時不畫）
+  frame: saved.frame ?? false, // 遮罩底框（預設關閉）：用不透明的遮罩顏色畫一圈框線（透明度 0 時不畫）
   toolbarPos: saved.toolbarPos ?? null, // 工具列位置 {x, y}；null = 上方中間
   selected: null,
   nextName: saved.nextName ?? 1,
