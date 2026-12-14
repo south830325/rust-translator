@@ -22,7 +22,11 @@
       <input id="radius" type="range" min="0" max="60" step="1" value="0" />
       <span id="radiusText">0</span>
     </label>
-    <button id="applyAll" title="把目前的顏色、透明度和圓角套用到所有區域">套用到全部</button>
+    <label title="毛玻璃：把區域背後的畫面模糊（0 = 關閉）">毛玻璃
+      <input id="glass" type="range" min="0" max="20" step="1" value="0" />
+      <span id="glassText">關</span>
+    </label>
+    <button id="applyAll" title="把目前的顏色、透明度、圓角和毛玻璃套用到所有區域">套用到全部</button>
     <label class="check" title="不勾：滑鼠移進區域才顯示標籤"><input id="labels" type="checkbox" /> 常駐標籤</label>
     <label class="check" title="用遮罩顏色在區域四周畫一圈實線框（透明度 0 時不畫）"><input id="frame" type="checkbox" /> 底框</label>
     <span class="sep"></span>

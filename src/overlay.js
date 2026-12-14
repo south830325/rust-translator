@@ -14,12 +14,14 @@ const stage = $("stage");
 const colorInp = $("color");
 const opacityInp = $("opacity");
 const radiusInp = $("radius");
+const glassInp = $("glass");
 
 // 新區域的預設設定（顏色、透明度、自動翻譯…）
 const BASE_DEFAULTS = {
   color: "#3b82f6",
   opacity: 0.35,
   radius: 0,           // 遮罩圓角（px）
+  glass: 0,            // 毛玻璃模糊程度（px），0 = 關閉
   refresh: 0,          // 0 = 關閉，-1 = 手動，其他 = 毫秒
   ocrLang: "follow",   // follow = 跟隨主視窗的來源語言
   fontSize: 16,
@@ -74,7 +76,24 @@ function dotClass(r) {
 
 // 區域一律保持使用者設定的半透明遮罩顏色（翻譯中也一樣）
 function regionBg(r) {
-  return hexToRgba(r.color, r.opacity);
+  // 毛玻璃開啟時，遮罩顏色畫在模糊畫面的上面（.glass::after），區域本身透明
+  return r.glass > 0 ? "transparent" : hexToRgba(r.color, r.opacity);
+}
+
+// ---------- 毛玻璃：區域背後畫面的小截圖，模糊後當背景 ----------
+function glassView(el, r) {
+  let g = el.querySelector(":scope > .glass");
+  if (!(r.glass > 0)) { g?.remove(); return; }
+  if (!g) {
+    g = document.createElement("div");
+    g.className = "glass";
+    g.innerHTML = '<div class="gimg"></div>';
+    el.prepend(g); // 最底層：譯文、標籤都在它上面
+  }
+  g.style.setProperty("--blur", r.glass + "px");
+  g.style.setProperty("--tint", hexToRgba(r.color, r.opacity));
+  const thumb = rt(r.id).thumb;
+  g.firstChild.style.backgroundImage = thumb ? `url("${thumb}")` : "none";
 }
 // 底框顏色：遮罩顏色（不透明）；透明度 0 或關閉底框時不畫
 function regionFrame(r) {
@@ -159,6 +178,7 @@ function updateRegionView(r) {
   fitLines(ip);
   el.style.background = regionBg(r);
   el.style.borderRadius = (r.radius || 0) + "px";
+  glassView(el, r);
   el.style.setProperty("--frame", regionFrame(r));
   el.querySelector(".dot").className = dotClass(r);
 }
@@ -186,6 +206,7 @@ function render() {
     });
     el.style.setProperty("--frame", regionFrame(r));
     el.style.setProperty("--r", (r.radius || 0) + "px");
+    glassView(el, r);
 
     const result = document.createElement("div");
     result.className = "result";
@@ -245,6 +266,8 @@ function syncControls() {
   $("opacityText").textContent = opacityInp.value + "%";
   radiusInp.value = src.radius || 0;
   $("radiusText").textContent = radiusInp.value;
+  glassInp.value = src.glass || 0;
+  $("glassText").textContent = +glassInp.value ? glassInp.value : "關";
 
   $("regionbar").hidden = !r;
   if (r) {
@@ -465,14 +488,17 @@ function setOnSelected(patch, rerender = true) {
 function applyStyle() {
   $("opacityText").textContent = opacityInp.value + "%";
   $("radiusText").textContent = radiusInp.value;
-  setOnSelected({ color: colorInp.value, opacity: opacityInp.value / 100, radius: +radiusInp.value });
+  $("glassText").textContent = +glassInp.value ? glassInp.value : "關";
+  setOnSelected({ color: colorInp.value, opacity: opacityInp.value / 100, radius: +radiusInp.value, glass: +glassInp.value });
+  glassTick(); // 剛開毛玻璃時馬上抓一次背後畫面
 }
 colorInp.addEventListener("input", applyStyle);
 opacityInp.addEventListener("input", applyStyle);
 radiusInp.addEventListener("input", applyStyle);
+glassInp.addEventListener("input", applyStyle);
 
 $("applyAll").addEventListener("click", () => {
-  const style = { color: colorInp.value, opacity: opacityInp.value / 100, radius: +radiusInp.value };
+  const style = { color: colorInp.value, opacity: opacityInp.value / 100, radius: +radiusInp.value, glass: +glassInp.value };
   state.regions.forEach((r) => Object.assign(r, style));
   Object.assign(state.defaults, style);
   render();
@@ -609,6 +635,31 @@ function hideForCapture(req) {
 // 自我檢查：Windows 的「擷取時略過遮罩」在某些情況（例如滑鼠穿透改變了視窗樣式）可能沒作用。
 // 在角落畫一個洋紅色小方塊，擷取看看：拍得到洋紅色 = 沒作用，之後改用「擷取前暫時隱藏」。
 const exclusionOk = {}; // 模式 → true / false
+
+function setThumb(r, thumb) {
+  rt(r.id).thumb = thumb;
+  const el = stage.querySelector(`.region[data-id="${r.id}"]`);
+  if (el) glassView(el, r);
+}
+
+// 擷取會略過遮罩時（Windows 一般情況），每 350ms 更新一次毛玻璃背後的畫面，跟得上畫面變化；
+// 否則（會拍到自己）只在辨識時順便更新（擷取當下區域是隱藏的）
+let glassBusy = false;
+async function glassTick() {
+  if (!TAURI || glassBusy || mode === "hidden" || !excludesOverlay || exclusionOk[mode] === false) return;
+  const list = state.regions.filter((r) => r.glass > 0);
+  if (!list.length) return;
+  glassBusy = true;
+  try {
+    const thumbs = await invoke("glass_capture", {
+      req: { rects: list.map((r) => [r.x, r.y, r.w, r.h]), viewW: innerWidth, viewH: innerHeight },
+    });
+    list.forEach((r, i) => { if (thumbs[i]) setThumb(r, thumbs[i]); });
+  } catch (e) { /* 這次沒抓到，下次再試 */ } finally {
+    glassBusy = false;
+  }
+}
+setInterval(glassTick, 350);
 async function verifyExclusion(m) {
   if (!TAURI || !excludesOverlay || m === "hidden") return;
   const probe = document.createElement("div");
@@ -634,6 +685,7 @@ async function recognize(r) {
     x: r.x, y: r.y, w: r.w, h: r.h,
     viewW: innerWidth, viewH: innerHeight,
     lang, engine: s.ocrEngine,
+    glass: r.glass > 0,
   };
 
   // 擷取時沒辦法自動略過遮罩（Linux / macOS，或自我檢查發現 Windows 上沒作用）：
@@ -650,6 +702,7 @@ async function recognize(r) {
   } finally {
     restoreCapture?.();
   }
+  if (out.thumb) setThumb(r, out.thumb);
   return { text: out.text.trim(), lines: out.lines || [], lang, s };
 }
 

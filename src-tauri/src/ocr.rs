@@ -29,6 +29,9 @@ pub struct OcrRequest {
     lang: String,
     /// OCR 引擎 id
     engine: String,
+    /// 這個區域開了毛玻璃：順便回傳背後畫面的縮圖（不能略過遮罩擷取的平台靠這個更新）
+    #[serde(default)]
+    glass: bool,
 }
 
 /// OCR 引擎回傳的一行：文字 + 位置（佔整張圖的比例 0~1）
@@ -58,6 +61,9 @@ pub struct OcrOut {
     /// 全部文字（每行一個換行）
     text: String,
     lines: Vec<OcrLineOut>,
+    /// 毛玻璃用的背後畫面縮圖（data URL）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    thumb: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -297,7 +303,9 @@ pub async fn ocr_region(app: AppHandle, req: OcrRequest) -> Result<OcrOut, Strin
         let img = capture(&req, pos.x, pos.y, scale);
         // 通知前端擷取完成（不支援排除遮罩的平台，前端會在此時恢復顯示）
         let _ = app2.emit_to("overlay", "ocr-captured", ());
-        let img = prepare(img?);
+        let img = img?;
+        let thumb = if req.glass { glass_thumb(&img) } else { None };
+        let img = prepare(img);
         let raw = match req.engine.as_str() {
             // Windows 沒裝這個語言時，改用內建的 Tesseract
             #[cfg(windows)]
@@ -309,7 +317,9 @@ pub async fn ocr_region(app: AppHandle, req: OcrRequest) -> Result<OcrOut, Strin
             "tesseract" => tesseract::recognize(&img, &req.lang)?,
             other => return Err(format!("這個平台不支援 OCR 引擎：{other}")),
         };
-        Ok(build_output(&img, raw))
+        let mut out = build_output(&img, raw);
+        out.thumb = thumb;
+        Ok(out)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -371,6 +381,62 @@ fn capture_rect(
         .map_err(|e| format!("螢幕擷取失敗：{e}"))
 }
 
+// ---------- 毛玻璃：區域背後的小截圖（前端模糊後當背景）----------
+
+/// 縮成很小的 PNG（反正會被模糊），回傳 data URL
+fn glass_thumb(img: &RgbaImage) -> Option<String> {
+    let (w, h) = img.dimensions();
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let tw = w.min(96);
+    let th = ((h as f64 * tw as f64 / w as f64).round() as u32).max(1);
+    let small = imageops::resize(img, tw, th, FilterType::Triangle);
+    let mut buf = std::io::Cursor::new(Vec::new());
+    small
+        .write_to(&mut buf, xcap::image::ImageFormat::Png)
+        .ok()?;
+    Some(format!(
+        "data:image/png;base64,{}",
+        base64(&buf.into_inner())
+    ))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GlassRequest {
+    /// 每個毛玻璃區域：[x, y, w, h]（遮罩頁面的 CSS 像素）
+    rects: Vec<[f64; 4]>,
+    view_w: f64,
+    view_h: f64,
+}
+
+/// 擷取多個區域背後的畫面，回傳縮圖（失敗的區域回傳 null）。
+/// 只有「擷取會略過遮罩」時才能用（否則會拍到自己），前端會先確認。
+#[tauri::command]
+pub async fn glass_capture(
+    app: AppHandle,
+    req: GlassRequest,
+) -> Result<Vec<Option<String>>, String> {
+    let overlay = app.get_webview_window("overlay").ok_or("找不到遮罩視窗")?;
+    let pos = overlay.outer_position().map_err(|e| e.to_string())?;
+    let scale = overlay.scale_factor().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        Ok(req
+            .rects
+            .iter()
+            .take(20)
+            .map(|r| {
+                capture_rect(*r, req.view_w, req.view_h, pos.x, pos.y, scale)
+                    .ok()
+                    .and_then(|img| glass_thumb(&img))
+            })
+            .collect())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// OCR 前處理：小字放大 2 倍，辨識率會明顯提升
 fn prepare(img: RgbaImage) -> RgbaImage {
     let (w, h) = img.dimensions();
@@ -408,7 +474,11 @@ fn build_output(img: &RgbaImage, raw: Vec<RawLine>) -> OcrOut {
         .map(|l| l.text.as_str())
         .collect::<Vec<_>>()
         .join("\n");
-    OcrOut { text, lines }
+    OcrOut {
+        text,
+        lines,
+        thumb: None,
+    }
 }
 
 fn hex(c: [f32; 3]) -> String {
@@ -834,8 +904,7 @@ mod windows_ocr {
     }
 }
 
-/// 標準 Base64 編碼（給 PowerShell -EncodedCommand 用）
-#[cfg_attr(not(windows), allow(dead_code))]
+/// 標準 Base64 編碼（PowerShell -EncodedCommand、毛玻璃縮圖）
 fn base64(data: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
@@ -873,6 +942,14 @@ mod tests {
         assert_eq!(super::base64(b"fo"), "Zm8=");
         assert_eq!(super::base64(b"foo"), "Zm9v");
         assert_eq!(super::base64("繁中 ja".as_bytes()), "57mB5LitIGph");
+    }
+
+    #[test]
+    fn glass_thumb_is_small_png() {
+        let img = super::RgbaImage::from_pixel(800, 200, xcap::image::Rgba([10, 20, 30, 255]));
+        let url = super::glass_thumb(&img).unwrap();
+        assert!(url.starts_with("data:image/png;base64,iVBORw0KGgo"));
+        assert!(url.len() < 2000, "{}", url.len());
     }
 
     #[test]

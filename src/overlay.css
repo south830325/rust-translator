@@ -207,3 +207,13 @@ body.at-edge #workFrame, body.at-edge #workTag { opacity: 1; }
 .region .label { left: max(6px, calc(var(--r, 0px) * .3)); top: max(6px, calc(var(--r, 0px) * .3)); }
 #toolbar #radius { width: 80px; }
 #radiusText { display: inline-block; min-width: 18px; }
+
+/* 毛玻璃：背後畫面的小截圖放大模糊，再疊上遮罩顏色 */
+.region > .glass { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
+.region > .glass .gimg {
+  position: absolute; inset: calc(var(--blur, 8px) * -2); /* 放大一點，避免模糊後邊緣變淡 */
+  background: center / cover no-repeat; filter: blur(var(--blur, 8px)) saturate(1.25); transition: background-image .2s;
+}
+.region > .glass::after { content: ""; position: absolute; inset: 0; background: var(--tint, transparent); }
+#toolbar #glass { width: 70px; }
+#glassText { display: inline-block; min-width: 16px; }
