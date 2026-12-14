@@ -830,7 +830,8 @@ async function refreshLangMarks() {
   for (const opt of $("rbLang").options) {
     if (!opt.dataset.label) opt.dataset.label = opt.textContent;
     const st = status.find((l) => l.code === opt.value);
-    opt.textContent = opt.dataset.label + (st && !st.installed ? "（未安裝）" : "");
+    // 內建 Tesseract 有的語言不用安裝
+    opt.textContent = opt.dataset.label + (st && !st.installed && !st.bundled ? "（未安裝）" : "");
   }
 }
 

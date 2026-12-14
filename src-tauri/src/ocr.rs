@@ -2,7 +2,10 @@
 //!
 //! 支援的 OCR 引擎：
 //! - `windows`：Windows 10/11 內建的 Windows.Media.Ocr（免費、離線；需安裝對應語言）
-//! - `tesseract`：開源 Tesseract（跨平台；需另外安裝 tesseract 與語言資料）
+//! - `tesseract`：開源 Tesseract（跨平台）。安裝檔裡已內建 tesseract 和 7 種語言資料
+//!   （繁中、簡中、英、日、德、法、西，放在資源資料夾 ocr/），不用另外安裝。
+//!
+//! 選 Windows OCR 時，如果這個語言沒有安裝 Windows 語言套件，會自動改用內建的 Tesseract。
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
@@ -75,7 +78,7 @@ pub fn list_ocr_engines() -> Vec<OcrEngineInfo> {
     }
     v.push(OcrEngineInfo {
         id: "tesseract",
-        name: "Tesseract",
+        name: "Tesseract（內建 7 種語言）",
     });
     v
 }
@@ -91,7 +94,7 @@ pub struct OcrLang {
     pub prefixes: &'static [&'static str],
     /// Windows 功能名稱 Language.OCR~~~{這裡}~0.0.1.0
     pub capability: &'static str,
-    /// 預設要裝好的語言（繁中、簡中、英、日、德、法、西）；安裝程式和第一次啟動會自動安裝
+    /// 預設語言（繁中、簡中、英、日、德、法、西）：內建 Tesseract 語言資料，不用安裝 Windows 語言套件
     pub essential: bool,
 }
 
@@ -154,23 +157,7 @@ pub const LANGS: &[OcrLang] = &[
     },
 ];
 
-/// 安裝程式（setup.exe）用的 PowerShell：把預設語言中還沒裝的都裝起來。
-/// 內容寫死在 src-tauri/windows/hooks.nsh（-EncodedCommand），測試會檢查兩邊一致。
-#[cfg_attr(not(test), allow(dead_code))]
-pub fn preinstall_script() -> String {
-    // 盡量短：NSIS 的字串上限是 1024 字元
-    let caps = LANGS
-        .iter()
-        .filter(|l| l.essential)
-        .map(|l| format!("'{}'", l.capability))
-        .collect::<Vec<_>>()
-        .join(",");
-    format!(
-        "foreach($c in {caps}){{$n=\"Language.OCR~~~${{c}}~0.0.1.0\";try{{if((Get-WindowsCapability -Online -Name $n).State -ne 'Installed'){{Add-WindowsCapability -Online -Name $n|Out-Null}}}}catch{{}}}}"
-    )
-}
-
-#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn encode_ps(script: &str) -> String {
     base64(
         &script
@@ -188,8 +175,11 @@ pub fn lang(code: &str) -> Option<&'static OcrLang> {
 pub struct LangStatus {
     code: &'static str,
     name: &'static str,
+    /// Windows 語言套件已安裝
     installed: bool,
     essential: bool,
+    /// 程式內建的 Tesseract 有這個語言（沒有 Windows 語言套件也能辨識）
+    bundled: bool,
 }
 
 /// 各語言的 Windows OCR 是否已安裝。不是 Windows 時回傳空清單（前端就不顯示）
@@ -207,6 +197,7 @@ pub fn ocr_language_status() -> Result<Vec<LangStatus>, String> {
                     .iter()
                     .any(|t| l.prefixes.iter().any(|p| t.starts_with(p))),
                 essential: l.essential,
+                bundled: tesseract::bundled_has(l.code),
             })
             .collect())
     }
@@ -308,6 +299,11 @@ pub async fn ocr_region(app: AppHandle, req: OcrRequest) -> Result<OcrOut, Strin
         let _ = app2.emit_to("overlay", "ocr-captured", ());
         let img = prepare(img?);
         let raw = match req.engine.as_str() {
+            // Windows 沒裝這個語言時，改用內建的 Tesseract
+            #[cfg(windows)]
+            "windows" if !windows_ocr::has_lang(&req.lang) && tesseract::bundled_has(&req.lang) => {
+                tesseract::recognize(&img, &req.lang)?
+            }
             #[cfg(windows)]
             "windows" => windows_ocr::recognize(&img, &req.lang)?,
             "tesseract" => tesseract::recognize(&img, &req.lang)?,
@@ -521,9 +517,45 @@ fn tidy(text: &str) -> String {
 
 // ---------- Tesseract ----------
 
-mod tesseract {
+pub mod tesseract {
     use super::RgbaImage;
-    use std::process::Command;
+    use std::{path::PathBuf, process::Command, sync::OnceLock};
+
+    /// 內建的 Tesseract：資源資料夾 ocr/tesseract/（執行檔）、ocr/tessdata/（語言資料）
+    static BUNDLED: OnceLock<PathBuf> = OnceLock::new();
+
+    /// 啟動時呼叫：記下資源資料夾的 ocr/ 位置
+    pub fn init(app: &tauri::AppHandle) {
+        use tauri::Manager;
+        if let Ok(dir) = app.path().resource_dir() {
+            let _ = BUNDLED.set(dir.join("ocr"));
+        }
+    }
+
+    fn bundled_exe() -> Option<PathBuf> {
+        let name = if cfg!(windows) {
+            "tesseract.exe"
+        } else {
+            "tesseract"
+        };
+        let p = BUNDLED.get()?.join("tesseract").join(name);
+        p.is_file().then_some(p)
+    }
+
+    fn bundled_tessdata() -> Option<PathBuf> {
+        let p = BUNDLED.get()?.join("tessdata");
+        p.is_dir().then_some(p)
+    }
+
+    /// 內建的 Tesseract 能不能辨識這個語言（執行檔和語言資料都要在）
+    pub fn bundled_has(code: &str) -> bool {
+        bundled_exe().is_some()
+            && bundled_tessdata().is_some_and(|d| {
+                lang(code)
+                    .split('+')
+                    .all(|l| d.join(format!("{l}.traineddata")).is_file())
+            })
+    }
 
     fn lang(code: &str) -> &'static str {
         match code {
@@ -539,7 +571,10 @@ mod tesseract {
     }
 
     fn command() -> Command {
-        // 先找 PATH；Windows 再試預設安裝位置
+        // 先用內建的；再找 PATH；Windows 再試預設安裝位置
+        if let Some(exe) = bundled_exe() {
+            return Command::new(exe);
+        }
         #[cfg(windows)]
         {
             let default = r"C:\Program Files\Tesseract-OCR\tesseract.exe";
@@ -564,16 +599,26 @@ mod tesseract {
         img.save(&path).map_err(|e| e.to_string())?;
 
         let mut cmd = command();
-        cmd.arg(&path)
-            .arg("stdout")
-            .args(["-l", lang(code), "--psm", "6", "tsv"]);
+        cmd.arg(&path).arg("stdout");
+        // 內建語言資料有這個語言就用內建的，否則用系統安裝的
+        if let Some(dir) = bundled_tessdata().filter(|_| bundled_has(code)) {
+            cmd.arg("--tessdata-dir").arg(dir);
+        }
+        // 用 -c 指定 TSV 輸出，不靠 tessdata/configs/tsv 設定檔（內建的語言資料夾裡沒有）
+        cmd.args(["-l", lang(code), "--psm", "6"]).args([
+            "-c",
+            "tessedit_create_tsv=1",
+            "-c",
+            "tessedit_create_txt=0",
+        ]);
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW：不要跳出命令列視窗
         }
         let out = cmd.output().map_err(|_| {
-            "找不到 tesseract。請先安裝：Windows 可用 UB Mannheim 安裝包，macOS 用 brew install tesseract，Linux 用套件管理器".to_string()
+            "找不到 tesseract：請用安裝檔重新安裝（內建 Tesseract），或自行安裝 tesseract"
+                .to_string()
         })?;
         let _ = std::fs::remove_file(&path);
 
@@ -655,6 +700,11 @@ mod windows_ocr {
             tags.push(lang.LanguageTag().map_err(werr)?.to_string());
         }
         Ok(tags)
+    }
+
+    /// Windows 有沒有這個語言的辨識套件（auto：使用者設定的語言裡有沒有可用的）
+    pub fn has_lang(code: &str) -> bool {
+        engine_for(code).is_ok()
     }
 
     fn engine_for(code: &str) -> Result<OcrEngine, String> {
@@ -815,14 +865,6 @@ fn base64(data: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::tidy;
-
-    /// 安裝程式的 hooks.nsh 裡寫死的指令，要和語言表一致
-    #[test]
-    fn installer_hook_matches_language_table() {
-        let nsh = include_str!("../windows/hooks.nsh");
-        let encoded = super::encode_ps(&super::preinstall_script());
-        assert!(nsh.contains(&encoded), "hooks.nsh 過期，請改成：{encoded}");
-    }
 
     #[test]
     fn base64_matches_standard() {

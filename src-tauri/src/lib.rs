@@ -103,6 +103,7 @@ pub fn run() {
         .manage(shortcuts::ShortcutMap::default())
         .manage(dock::DockState::default())
         .setup(|app| {
+            ocr::tesseract::init(app.handle()); // 內建 Tesseract 的位置
             dock::init(app.handle())?;
             Ok(())
         })

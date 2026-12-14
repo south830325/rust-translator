@@ -176,8 +176,9 @@ $("wbHide").addEventListener("click", () => overlayCall("overlay_hide"));
 $("wbRefresh").addEventListener("click", () => window.__TAURI__.event.emit("ocr-refresh-all"));
 $("ocrEngine").addEventListener("change", () => { save(); loadLangStatus(); });
 
-// ---------- Windows 內建 OCR 的辨識語言（預設：繁中、簡中、英、日、德、法、西）----------
-// 安裝程式會先裝好；如果還缺（例如直接執行 exe、或當時按了「否」），第一次啟動自動安裝一次
+// ---------- 辨識語言（預設：繁中、簡中、英、日、德、法、西）----------
+// 這 7 種都內建在程式裡（Tesseract），不用安裝；Windows 沒裝語言套件時會自動改用內建的。
+// 另外安裝 Windows 語言套件是選用的（辨識比較快），不會自動跳出。
 let langStatus = [];
 async function loadLangStatus() {
   const bar = $("langbar");
@@ -189,15 +190,6 @@ async function loadLangStatus() {
     $("langMsg").textContent = String(err);
   }
   renderLangBar();
-  autoInstallOnce();
-}
-// 同一組缺少的語言只自動問一次（按了「否」就不會每次開都跳），之後可以按按鈕再裝
-function autoInstallOnce() {
-  const missing = langStatus.filter((l) => l.essential && !l.installed).map((l) => l.code).join(",");
-  if (!missing || store.langAutoTried === missing) return;
-  store.langAutoTried = missing;
-  save();
-  installMissing();
 }
 function renderLangBar(message = "", isError = false) {
   const bar = $("langbar");
@@ -205,19 +197,29 @@ function renderLangBar(message = "", isError = false) {
   bar.hidden = essentials.length === 0;
   if (bar.hidden) return;
   $("langChips").innerHTML = essentials
-    .map((l) => `<span class="lchip ${l.installed ? "ok" : "no"}">${l.installed ? "✓" : "✗"} ${l.name}</span>`)
+    .map((l) => {
+      const [cls, mark, tip] = l.installed ? ["ok", "✓", "Windows 語言套件"]
+        : l.bundled ? ["ok bundled", "✓", "內建（Tesseract），不用安裝"] : ["no", "✗", "無法辨識：請安裝 Windows 語言套件"];
+      return `<span class="lchip ${cls}" title="${tip}">${mark} ${l.name}</span>`;
+    })
     .join("");
-  const missing = essentials.filter((l) => !l.installed);
+  const missing = essentials.filter((l) => !l.installed && !l.bundled); // 真的不能用的
+  const optional = essentials.filter((l) => !l.installed && l.bundled); // 能用，裝了會更快
   const btn = $("langInstall");
-  btn.hidden = missing.length === 0;
+  btn.hidden = missing.length === 0 && optional.length === 0;
   btn.disabled = false;
-  btn.textContent = `安裝缺少的語言（${missing.map((l) => l.name).join("、")}）`;
-  $("langMsg").textContent = message || (missing.length ? "" : "都已安裝");
+  btn.classList.toggle("subtle", missing.length === 0);
+  btn.textContent = missing.length
+    ? `安裝缺少的語言（${missing.map((l) => l.name).join("、")}）`
+    : "安裝 Windows 語言套件（選用，辨識較快）";
+  $("langMsg").textContent = message || (missing.length ? ""
+    : optional.length ? `都可以用（${optional.length} 種使用內建辨識）` : "都已安裝");
   $("langMsg").classList.toggle("error", isError);
 }
 $("langInstall").addEventListener("click", () => installMissing());
 async function installMissing() {
   const missing = langStatus.filter((l) => l.essential && !l.installed);
+  if (!missing.length) return;
   const btn = $("langInstall");
   btn.disabled = true;
   btn.textContent = "安裝中…";

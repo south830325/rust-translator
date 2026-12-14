@@ -77,3 +77,7 @@ footer { gap: 12px; }
 /* 翻譯風格（插件開啟的俚語模式等） */
 .style-badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #ede9fe; color: #5b21b6; white-space: nowrap; }
 .style-badge.off { background: #f1f5f9; color: #64748b; }
+
+/* 內建（Tesseract）的語言、選用的安裝按鈕 */
+.lchip.bundled { opacity: .85; border-style: dashed; }
+#langInstall.subtle { background: none; color: #64748b; border: 1px dashed #cbd5e1; font-weight: 400; }
