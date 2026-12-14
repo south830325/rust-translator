@@ -200,3 +200,10 @@ body.at-edge #workFrame, body.at-edge #workTag { opacity: 1; }
   content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2;
   border: 3px solid var(--frame, transparent);
 }
+
+/* 遮罩圓角：底框、譯文、整塊結果都跟著區域的圓角裁切；標籤往內縮一點，不會被圓角切到 */
+.region::before { border-radius: inherit; }
+.region .inplace, .region .result { border-radius: inherit; overflow: hidden; }
+.region .label { left: max(6px, calc(var(--r, 0px) * .3)); top: max(6px, calc(var(--r, 0px) * .3)); }
+#toolbar #radius { width: 80px; }
+#radiusText { display: inline-block; min-width: 18px; }

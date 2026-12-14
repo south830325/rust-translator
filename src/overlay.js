@@ -13,11 +13,13 @@ const $ = (id) => document.getElementById(id);
 const stage = $("stage");
 const colorInp = $("color");
 const opacityInp = $("opacity");
+const radiusInp = $("radius");
 
 // 新區域的預設設定（顏色、透明度、自動翻譯…）
 const BASE_DEFAULTS = {
   color: "#3b82f6",
   opacity: 0.35,
+  radius: 0,           // 遮罩圓角（px）
   refresh: 0,          // 0 = 關閉，-1 = 手動，其他 = 毫秒
   ocrLang: "follow",   // follow = 跟隨主視窗的來源語言
   fontSize: 16,
@@ -156,6 +158,7 @@ function updateRegionView(r) {
   ip.innerHTML = r.display === "inplace" ? inplaceHtml(r) : "";
   fitLines(ip);
   el.style.background = regionBg(r);
+  el.style.borderRadius = (r.radius || 0) + "px";
   el.style.setProperty("--frame", regionFrame(r));
   el.querySelector(".dot").className = dotClass(r);
 }
@@ -179,8 +182,10 @@ function render() {
     Object.assign(el.style, {
       left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px",
       background: regionBg(r),
+      borderRadius: (r.radius || 0) + "px",
     });
     el.style.setProperty("--frame", regionFrame(r));
+    el.style.setProperty("--r", (r.radius || 0) + "px");
 
     const result = document.createElement("div");
     result.className = "result";
@@ -238,6 +243,8 @@ function syncControls() {
   colorInp.value = src.color;
   opacityInp.value = Math.round(src.opacity * 100);
   $("opacityText").textContent = opacityInp.value + "%";
+  radiusInp.value = src.radius || 0;
+  $("radiusText").textContent = radiusInp.value;
 
   $("regionbar").hidden = !r;
   if (r) {
@@ -457,13 +464,15 @@ function setOnSelected(patch, rerender = true) {
 
 function applyStyle() {
   $("opacityText").textContent = opacityInp.value + "%";
-  setOnSelected({ color: colorInp.value, opacity: opacityInp.value / 100 });
+  $("radiusText").textContent = radiusInp.value;
+  setOnSelected({ color: colorInp.value, opacity: opacityInp.value / 100, radius: +radiusInp.value });
 }
 colorInp.addEventListener("input", applyStyle);
 opacityInp.addEventListener("input", applyStyle);
+radiusInp.addEventListener("input", applyStyle);
 
 $("applyAll").addEventListener("click", () => {
-  const style = { color: colorInp.value, opacity: opacityInp.value / 100 };
+  const style = { color: colorInp.value, opacity: opacityInp.value / 100, radius: +radiusInp.value };
   state.regions.forEach((r) => Object.assign(r, style));
   Object.assign(state.defaults, style);
   render();
