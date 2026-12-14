@@ -5,6 +5,7 @@
   <title>Dock</title>
   <link rel="stylesheet" href="dock.css" />
   <script src="skin.js"></script>
+  <script src="errlog.js"></script>
 </head>
 <body>
   <!-- 右側 Dock：圖示由 dock.js 產生 -->
@@ -59,6 +60,32 @@
         <label class="switch"><input id="edgeHint" type="checkbox" /><span></span></label>
       </div>
     </div>
+    <hr />
+    <button id="openReport" class="pbtn" style="width:100%">🐞 回報問題…</button>
+  </section>
+
+  <!-- 回報問題 -->
+  <section id="reportPanel" class="popover" hidden>
+    <header>
+      <div class="p-icon">
+        <svg viewBox="0 0 24 24"><path d="M8 6a4 4 0 0 1 8 0v1H8z"/><rect x="6" y="7" width="12" height="13" rx="6"/><path d="M12 11v9M3 13h3M18 13h3M4 7l3 2M20 7l-3 2M4 20l3-3M20 20l-3-3"/></svg>
+      </div>
+      <div>
+        <h2>回報問題</h2>
+        <p>自動附上版本和最近的錯誤；金鑰、登入資料、email 會先移除</p>
+      </div>
+    </header>
+    <hr />
+    <textarea id="rpWhat" class="ac-input" rows="3" placeholder="發生了什麼事？（例如：鎖定後日文區域辨識不到字）"></textarea>
+    <textarea id="rpSteps" class="ac-input" rows="2" placeholder="怎麼重現？（選填，例如：1. 開遊戲 2. 拉區域 3. 按鎖定）"></textarea>
+    <label class="ac-check" style="margin-top:8px"><input id="rpAttach" type="checkbox" checked /> 附上系統資訊和最近的錯誤記錄</label>
+    <details class="ac-adv" style="margin-top:2px"><summary>預覽報告內容</summary><pre id="rpPreview" class="rp-pre"></pre></details>
+    <div class="ac-row">
+      <button id="rpGithub" class="pbtn small primary" title="開瀏覽器到 GitHub，內容已填好，確認後按 Submit">送到 GitHub</button>
+      <button id="rpCopy" class="pbtn small">複製報告</button>
+      <button id="rpSave" class="pbtn small">存成檔案</button>
+    </div>
+    <p id="rpMsg" class="ac-note">「送到 GitHub」需要 GitHub 帳號；開啟後檢查內容，按 Submit 才會送出。</p>
   </section>
 
   <!-- 帳戶、設定檔、雲端同步 -->
@@ -176,6 +203,7 @@
   <script src="dock.js"></script>
   <script src="keys.js"></script>
   <script src="account.js"></script>
+  <script src="report.js"></script>
   <script src="plugins.js"></script>
 </body>
 </html>

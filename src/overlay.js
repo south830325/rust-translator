@@ -687,6 +687,7 @@ async function runRegion(r) {
     x.key = key;
   } catch (err) {
     x.error = String(err);
+    window.ErrLog?.error(`區域 ${r.name || r.id}：${x.error}`);
     x.translated = "";
     x.lineTrans = null;
     x.key = "";

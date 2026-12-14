@@ -2,6 +2,7 @@ mod account;
 mod dock;
 mod ocr;
 mod overlay;
+mod report;
 mod shortcuts;
 mod translator;
 
@@ -24,14 +25,18 @@ struct TranslateRequest {
     style: Option<TranslateStyle>,
 }
 
-/// 版本編號（例如「0b066e7 12/12 20:40」），用來確認執行中的是哪一版
-#[tauri::command]
-fn app_build() -> String {
+/// 版本編號（例如「v0.1.0 0b066e7 12/12 20:40」），用來確認執行中的是哪一版
+pub fn build_id() -> String {
     format!(
         "v{} {}",
         env!("CARGO_PKG_VERSION"),
         option_env!("BUILD_ID").unwrap_or("dev")
     )
+}
+
+#[tauri::command]
+fn app_build() -> String {
+    build_id()
 }
 
 /// 列出所有可用的翻譯引擎與其設定欄位，前端據此產生下拉選單
@@ -72,6 +77,11 @@ pub fn run() {
         )
         .invoke_handler(tauri::generate_handler![
             app_build,
+            report::report_log,
+            report::report_info,
+            report::report_redact,
+            report::report_open_github,
+            report::report_save,
             account::account_providers,
             account::account_login,
             account::account_status,
@@ -103,6 +113,7 @@ pub fn run() {
         .manage(shortcuts::ShortcutMap::default())
         .manage(dock::DockState::default())
         .setup(|app| {
+            report::init(app.handle()); // 錯誤記錄（最先，之後的錯誤才記得到）
             ocr::tesseract::init(app.handle()); // 內建 Tesseract 的位置
             dock::init(app.handle())?;
             Ok(())

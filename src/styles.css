@@ -81,3 +81,7 @@ footer { gap: 12px; }
 /* 內建（Tesseract）的語言、選用的安裝按鈕 */
 .lchip.bundled { opacity: .85; border-style: dashed; }
 #langInstall.subtle { background: none; color: #64748b; border: 1px dashed #cbd5e1; font-weight: 400; }
+
+/* 回報問題按鈕（頁尾） */
+.report-btn { font-size: 12px; padding: 2px 8px; background: none; border: 1px dashed var(--border); color: var(--muted); white-space: nowrap; }
+.report-btn:hover { color: var(--text); border-style: solid; }

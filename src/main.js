@@ -81,6 +81,7 @@ function toggleSettings(show = settings.hidden) {
 function setStatus(msg, isError = false) {
   statusEl.textContent = msg;
   statusEl.classList.toggle("error", isError);
+  if (isError) window.ErrLog?.error(msg); // 記到錯誤記錄，回報問題時會附上
 }
 
 async function doTranslate() {
@@ -260,6 +261,9 @@ function renderStyleBadge() {
 addEventListener("storage", (e) => { if (e.key === "translateStyle") renderStyleBadge(); });
 engineSel.addEventListener("change", renderStyleBadge);
 renderStyleBadge();
+
+// 頁尾「回報問題」：打開 Dock 的回報卡片
+$("reportBtn").addEventListener("click", () => window.__TAURI__.event.emit("open-report"));
 
 // ---------- 全域快捷鍵「翻譯剪貼簿」：Rust 讀好剪貼簿、打開這個視窗後送過來 ----------
 // 切換設定檔（Dock 的帳戶卡片）後重新載入，讀新的設定
