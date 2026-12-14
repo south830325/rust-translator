@@ -9,7 +9,7 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
   // ---------- 設定檔 ----------
-  const PROFILE_KEYS = ["settings", "workAreas", "shortcuts", "dock", "translateStyle", "plugins"];
+  const PROFILE_KEYS = ["settings", "workAreas", "shortcuts", "dock", "translateStyle", "plugins", "skin"];
   const isProfileKey = (k) => PROFILE_KEYS.includes(k) || k.startsWith("pluginData:");
   const newId = () => "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
