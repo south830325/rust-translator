@@ -217,3 +217,6 @@ body.at-edge #workFrame, body.at-edge #workTag { opacity: 1; }
 .region > .glass::after { content: ""; position: absolute; inset: 0; background: var(--tint, transparent); }
 #toolbar #glass { width: 70px; }
 #glassText { display: inline-block; min-width: 16px; }
+
+/* 覆蓋原文 + 指定字級：底色框跟著字變大，多出來的部分不裁掉 */
+.tl.fixed { overflow: visible; padding: 1px 4px; z-index: 1; }

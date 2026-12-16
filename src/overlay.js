@@ -25,6 +25,7 @@ const BASE_DEFAULTS = {
   refresh: 0,          // 0 = 關閉，-1 = 手動，其他 = 毫秒
   ocrLang: "follow",   // follow = 跟隨主視窗的來源語言
   fontSize: 16,
+  tlSize: 0,           // 覆蓋原文的譯文字級（px），0 = 自動（跟原文一樣大）
   showOriginal: false,
   display: "inplace", // inplace = 譯文蓋在原文正上方；block = 整塊顯示在區域裡
 };
@@ -144,8 +145,21 @@ function inplaceHtml(r) {
 
 // 每行字體大小配合原文那一行的高度，太長就縮小到放得下
 function fitLines(el) {
+  const id = el.closest(".region")?.dataset.id;
+  const r = state.regions.find((x) => String(x.id) === id);
+  const fixed = r?.tlSize > 0;
   for (const box of el.querySelectorAll(".tl")) {
     const span = box.firstElementChild;
+    if (fixed) {
+      // 指定字級：字照指定的大小，底色框跟著字變大（至少蓋住原文那一行）
+      box.classList.add("fixed");
+      box.style.minWidth = box.style.width;
+      box.style.minHeight = box.style.height;
+      box.style.width = "auto";
+      box.style.height = "auto";
+      span.style.fontSize = r.tlSize + "px";
+      continue;
+    }
     let size = Math.max(9, Math.round(box.clientHeight * 0.78));
     span.style.fontSize = size + "px";
     while (size > 9 && span.scrollWidth > box.clientWidth - 2) {
@@ -277,7 +291,8 @@ function syncControls() {
     if (document.activeElement !== $("rbNameInput")) $("rbNameInput").value = r.name;
     $("rbRefresh").value = String(r.refresh);
     $("rbLang").value = r.ocrLang;
-    $("rbFont").value = String(r.fontSize);
+    // 覆蓋原文看 tlSize（0 = 自動），區塊模式看 fontSize
+    $("rbFont").value = String(r.display === "inplace" ? r.tlSize || 0 : r.fontSize);
     $("rbDisplay").value = r.display;
     $("rbOriginal").checked = r.showOriginal;
   }
@@ -570,7 +585,12 @@ $("rbNameInput").addEventListener("change", (e) => {
 });
 $("rbNameInput").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === "Escape") e.target.blur(); });
 $("rbDisplay").addEventListener("change", (e) => setOnSelected({ display: e.target.value }));
-$("rbFont").addEventListener("change", (e) => setOnSelected({ fontSize: Number(e.target.value) }));
+$("rbFont").addEventListener("change", (e) => {
+  const v = Number(e.target.value);
+  const r = state.regions.find((x) => x.id === state.selected);
+  if (!r || r.display === "inplace") setOnSelected({ tlSize: v });
+  else setOnSelected({ fontSize: v || 16 }); // 區塊模式沒有「自動」，當作 16
+});
 $("rbOriginal").addEventListener("change", (e) => setOnSelected({ showOriginal: e.target.checked }));
 $("rbRun").addEventListener("click", () => {
   const r = selected();
