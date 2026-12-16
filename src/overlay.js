@@ -741,7 +741,7 @@ async function runRegion(r) {
     x.emptyCount = 0;
     // 文字和翻譯設定都沒變 → 不重複翻譯（省 API 額度），但位置可能變了，要更新。
     // 比對時忽略空白差異，OCR 偶爾多一個少一個空白不會造成重新翻譯
-    const style = s.engine === "openai" ? activeStyle() : null;
+    const style = ["openai", "gemini"].includes(s.engine) ? activeStyle() : null; // AI 引擎才套用翻譯風格
     const key = [text.replace(/\s+/g, ""), lang, s.target, s.engine, style ? JSON.stringify(style) : ""].join("|");
     x.text = text;
     if (key === x.key) {

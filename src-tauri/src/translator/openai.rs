@@ -34,6 +34,38 @@ impl OpenAi {
     }
 }
 
+/// AI 翻譯共用的系統指示（OpenAI 相容、Gemini 都用這個）；
+/// 第二個值表示有沒有套用插件的翻譯風格（俚語模式等）
+pub(super) fn system_prompt(
+    text: &str,
+    source: &str,
+    target: &str,
+    style: Option<&TranslateStyle>,
+) -> (String, bool) {
+    let from = if source == "auto" {
+        "the source language (detect it automatically)".to_string()
+    } else {
+        lang_name(source).to_string()
+    };
+    let mut system = format!(
+        "You are a professional translator. Translate the user's text from {from} into {}. \
+         Keep the original meaning, tone and formatting. \
+         Output ONLY the translation, with no explanations or quotes.",
+        lang_name(target)
+    );
+    // 插件設定的翻譯風格（俚語模式、詞庫）
+    let styled = style.and_then(|s| s.instructions(text));
+    if let Some(extra) = &styled {
+        system.push_str("\n\n");
+        system.push_str(extra);
+        system.push_str(
+            "\n\nWhatever the style, still output ONLY the translation, \
+             keeping the same number of lines as the input.",
+        );
+    }
+    (system, styled.is_some())
+}
+
 /// 給模型看的語言名稱
 fn lang_name(code: &str) -> &str {
     match code {
@@ -74,27 +106,7 @@ impl Translator for OpenAi {
         source: &str,
         target: &str,
     ) -> Result<TranslateResult, TranslateError> {
-        let from = if source == "auto" {
-            "the source language (detect it automatically)".to_string()
-        } else {
-            lang_name(source).to_string()
-        };
-        let mut system = format!(
-            "You are a professional translator. Translate the user's text from {from} into {}. \
-             Keep the original meaning, tone and formatting. \
-             Output ONLY the translation, with no explanations or quotes.",
-            lang_name(target)
-        );
-        // 插件設定的翻譯風格（俚語模式、詞庫）
-        let styled = self.style.as_ref().and_then(|s| s.instructions(text));
-        if let Some(extra) = &styled {
-            system.push_str("\n\n");
-            system.push_str(extra);
-            system.push_str(
-                "\n\nWhatever the style, still output ONLY the translation, \
-                 keeping the same number of lines as the input.",
-            );
-        }
+        let (system, styled) = system_prompt(text, source, target, self.style.as_ref());
 
         let mut req = http()
             .post(format!("{}/chat/completions", self.base_url))
@@ -124,7 +136,7 @@ impl Translator for OpenAi {
 
         Ok(TranslateResult {
             text,
-            engine: if styled.is_some() {
+            engine: if styled {
                 format!("{} · {} · 風格", self.name(), self.model)
             } else {
                 format!("{} · {}", self.name(), self.model)

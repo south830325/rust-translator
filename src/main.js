@@ -253,7 +253,7 @@ function renderStyleBadge() {
   const el = $("styleBadge");
   el.hidden = !st;
   if (!st) return;
-  const ai = engineSel.value === "openai";
+  const ai = ["openai", "gemini"].includes(engineSel.value); // AI 引擎才會套用翻譯風格
   el.textContent = `${st.icon || "🎨"} ${st.label || "翻譯風格"}${ai ? "" : "（AI 引擎才會生效）"}`;
   el.classList.toggle("off", !ai);
   el.title = `由插件「${st.ownerName || st.owner}」開啟。${ai ? "AI 翻譯時會自動附加指示和詞庫。" : "目前的翻譯引擎不是 AI，所以不會套用。"}`;

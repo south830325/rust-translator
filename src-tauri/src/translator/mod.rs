@@ -9,6 +9,7 @@
 //! 前端的下拉選單和設定欄位會自動從 `registry()` 產生，不需要改 HTML。
 
 pub mod deepl;
+pub mod gemini;
 pub mod google_cloud;
 pub mod google_free;
 pub mod libre;
@@ -221,6 +222,15 @@ pub fn registry() -> Vec<EngineInfo> {
             ],
         },
         EngineInfo {
+            id: "gemini",
+            name: "Google Gemini",
+            note: "Google 的 AI 模型。到 Google AI Studio（aistudio.google.com）按「Get API key」建立金鑰（有免費額度）。模型留空會用 gemini-3.8-flash；想更快更便宜可以改成 gemini-3.5-flash-lite。俚語模式（翻譯品質核心）也會套用。",
+            fields: vec![
+                field("apiKey", "API Key", "AIza...", true, true),
+                field("model", "模型", "留空 = gemini-3.8-flash", false, false),
+            ],
+        },
+        EngineInfo {
             id: "libre",
             name: "LibreTranslate",
             note: "開源翻譯服務，可自架（docker run -p 5000:5000 libretranslate/libretranslate）。",
@@ -250,6 +260,7 @@ pub fn build(
         "deepl" => Box::new(deepl::DeepL::new(cfg)?),
         "microsoft" => Box::new(microsoft::Microsoft::new(cfg)?),
         "openai" => Box::new(openai::OpenAi::new(cfg, style)?),
+        "gemini" => Box::new(gemini::Gemini::new(cfg, style)?),
         "libre" => Box::new(libre::Libre::new(cfg)?),
         "mymemory" => Box::new(mymemory::MyMemory),
         other => return Err(TranslateError::UnknownEngine(other.into())),

@@ -7,7 +7,7 @@ let refreshSlang = null; // setup 裡設定，open 時呼叫
 plugin({
   id: "slang-core",
   name: "翻譯品質核心",
-  version: "1.0.0",
+  version: "1.0.1",
   description: "俚語模式：情境詞庫包 + AI 潤飾提示詞，讓迷因、遊戲黑話、網路流行語翻得道地",
   icon: "💬",
   color: "#a855f7",
@@ -258,7 +258,7 @@ plugin({
       $("tog").classList.toggle("on", cfg.on);
       const st = $("state");
       if (!cfg.on) { st.className = "muted"; st.textContent = "目前關閉：翻譯照一般方式進行。"; }
-      else if (!aiEngine) { st.className = "warn"; st.textContent = "⚠ 已開啟，但主視窗的翻譯引擎不是「AI 翻譯（OpenAI 相容）」，一般引擎無法接受指示，所以不會生效。"; }
+      else if (!aiEngine) { st.className = "warn"; st.textContent = "⚠ 已開啟，但主視窗的翻譯引擎不是 AI 引擎（「AI 翻譯（OpenAI 相容）」或「Google Gemini」），一般引擎無法接受指示，所以不會生效。"; }
       else { st.className = "ok"; st.textContent = "✓ 已開啟：AI 翻譯時會自動附加指示，詞庫只會送出這段文字裡有出現的詞。"; }
       const s = build();
       const n = s.glossary.length;
@@ -277,7 +277,7 @@ plugin({
     async function refresh() {
       const s = await api.settings();
       target = s.target;
-      aiEngine = s.engine === "openai";
+      aiEngine = (await api.style.get()).aiEngine; // 主程式判斷（OpenAI 相容、Gemini…）
       render();
       if (cfg.on) await api.style.set(build()); // 目標語言可能改了
     }
