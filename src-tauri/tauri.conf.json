@@ -50,6 +50,17 @@
         "visible": false,
         "width": 420,
         "height": 760
+      },
+      {
+        "label": "engine",
+        "title": "Mask Translator 離線翻譯引擎",
+        "url": "engine.html",
+        "visible": false,
+        "width": 200,
+        "height": 120,
+        "skipTaskbar": true,
+        "focus": false,
+        "resizable": false
       }
     ],
     "security": {

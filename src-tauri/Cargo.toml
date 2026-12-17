@@ -29,6 +29,9 @@ rand = "0.8"
 open = "5"
 keyring = { version = "3", features = ["windows-native", "linux-native"] }
 tokio = { version = "1", features = ["net", "io-util", "time", "macros"] }
+ruzstd = "0.9.1"
+flate2 = "1.1.11"
+whatlang = "0.18.0"
 
 [target.'cfg(windows)'.dependencies]
 # Windows 內建 OCR（Windows.Media.Ocr）

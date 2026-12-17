@@ -1,11 +1,12 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "主視窗、工作區域遮罩、右側 Dock 的權限",
+  "description": "主視窗、工作區域遮罩、右側 Dock、離線翻譯引擎（隱藏）的權限",
   "windows": [
     "main",
     "overlay",
-    "dock"
+    "dock",
+    "engine"
   ],
   "permissions": [
     "core:default"

@@ -85,3 +85,12 @@ footer { gap: 12px; }
 /* 回報問題按鈕（頁尾） */
 .report-btn { font-size: 12px; padding: 2px 8px; background: none; border: 1px dashed var(--border); color: var(--muted); white-space: nowrap; }
 .report-btn:hover { color: var(--text); border-style: solid; }
+
+/* 離線翻譯 */
+.offline { font-size: 13px; }
+.off-plan { padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 10%, transparent); margin-bottom: 8px; line-height: 1.5; }
+.off-title { font-weight: 600; margin: 4px 0; }
+.off-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 3px 0; border-bottom: 1px dashed var(--border); }
+.off-row.total { border-bottom: none; font-weight: 600; }
+.off-del { font-size: 12px; padding: 2px 8px; }
+.off-del[data-armed="1"] { color: #fff; background: #dc2626; border-color: #dc2626; }

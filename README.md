@@ -84,6 +84,17 @@ Dock 的拼圖圖示可以安裝自訂插件（一個 `.js` 檔），擴充 Dock
 
 怎麼寫插件、API 與權限說明見 [plugins/README.md](plugins/README.md)。
 
+## 離線翻譯（本機）
+
+翻譯引擎選「離線翻譯（本機）」：用 Mozilla 的 Bergamot 引擎和 Firefox 翻譯同一套模型，在自己的電腦上翻譯（CPU 就夠，不需要顯示卡）。
+
+- **第一次用到才下載**：第一次翻譯某個語言組合時，自動下載翻譯引擎（約 5 MB，只要一次）和需要的模型（每組約 17–44 MB），主視窗狀態列和 Dock 會顯示下載進度。之後**不用網路**也能翻譯。
+- **經由英文中轉**：Mozilla 的模型都是「某語言 ↔ 英文」，所以日文→繁中會下載「日文→英文」和「英文→繁中」兩組，翻譯時自動接起來。
+- **管理**：選了離線翻譯後，按 ⚙ 會顯示這個語言組合還要下載多少，以及已下載的語言和大小，可以刪除（之後用到會再下載）。
+- **安全**：模型清單和檔案都從 Mozilla 官方（Remote Settings，Firefox 也用這個）下載，每個檔案都比對 Mozilla 公布的 SHA-256，不符就丟棄。
+- **限制**：品質大約是一般機器翻譯的程度，俚語模式（翻譯品質核心）不會套用；來源選「自動偵測」時會自己判斷語言（中、日、韓、英、德、法、西）。
+- 檔案存在 `%APPDATA%\com.example.rust-translator\offline-mt\`。引擎和模型採用 MPL-2.0 授權（Mozilla）。
+
 ## 回報問題
 
 遇到問題時，按主視窗右下角的 **🐞 回報問題**（或 Dock ⚙ 設定卡片最下面的「回報問題…」）：
@@ -273,6 +284,7 @@ Google 和 Microsoft 要求每個 App 自己申請。申請好後，有兩種用
 | DeepL | API Key | 免費版 key 結尾為 `:fx` |
 | Microsoft Translator | API Key、區域 | Azure Translator，每月有免費額度 |
 | AI 翻譯（OpenAI 相容） | API 網址、Key、模型 | OpenAI、DeepSeek、通義千問、本機 Ollama 等 |
+| 離線翻譯（本機） | 不用 | 在自己的電腦上翻譯，不用網路、不用金鑰、文字不會送出去。見下方「離線翻譯」 |
 | Google Gemini | API Key、模型（選填） | 到 [Google AI Studio](https://aistudio.google.com/) 按「Get API key」建立（有免費額度）。模型留空 = `gemini-3.8-flash`，想更快更便宜可填 `gemini-3.5-flash-lite`。俚語模式也會套用 |
 | LibreTranslate | 伺服器網址 | 開源，可自架 |
 | MyMemory | 無 | 免費，每日有字數上限 |

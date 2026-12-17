@@ -222,6 +222,12 @@ pub fn registry() -> Vec<EngineInfo> {
             ],
         },
         EngineInfo {
+            id: "offline",
+            name: "離線翻譯（本機）",
+            note: "在自己的電腦上翻譯，不用網路、不用金鑰、文字不會送出去（Mozilla Firefox 翻譯的同一套引擎和模型）。第一次翻譯某個語言組合時會自動下載模型（每組約 17–44 MB），之後就能離線使用。中日韓等語言會經由英文中轉。",
+            fields: vec![],
+        },
+        EngineInfo {
             id: "gemini",
             name: "Google Gemini",
             note: "Google 的 AI 模型。到 Google AI Studio（aistudio.google.com）按「Get API key」建立金鑰（有免費額度）。模型留空會用 gemini-3.8-flash；想更快更便宜可以改成 gemini-3.5-flash-lite。俚語模式（翻譯品質核心）也會套用。",

@@ -1,6 +1,7 @@
 mod account;
 mod dock;
 mod ocr;
+mod offline;
 mod overlay;
 mod report;
 mod shortcuts;
@@ -47,7 +48,10 @@ fn list_engines() -> Vec<EngineInfo> {
 
 /// 執行翻譯：invoke("translate", { req: {...} })
 #[tauri::command]
-async fn translate(req: TranslateRequest) -> Result<TranslateResult, String> {
+async fn translate(
+    app: tauri::AppHandle,
+    req: TranslateRequest,
+) -> Result<TranslateResult, String> {
     let text = req.text.trim();
     if text.is_empty() {
         return Err("請輸入要翻譯的文字".into());
@@ -56,6 +60,10 @@ async fn translate(req: TranslateRequest) -> Result<TranslateResult, String> {
         return Err("來源語言和目標語言相同".into());
     }
 
+    // 離線翻譯：模型在本機，翻譯在隱藏的 engine 視窗裡跑（見 offline.rs）
+    if req.engine == "offline" {
+        return offline::translate(&app, text, &req.source, &req.target).await;
+    }
     let engine =
         translator::build(&req.engine, req.config, req.style).map_err(|e| e.to_string())?;
     engine
@@ -77,6 +85,11 @@ pub fn run() {
         )
         .invoke_handler(tauri::generate_handler![
             app_build,
+            offline::offline_done,
+            offline::offline_file,
+            offline::offline_list,
+            offline::offline_delete,
+            offline::offline_plan,
             report::report_log,
             report::report_info,
             report::report_redact,
@@ -110,6 +123,7 @@ pub fn run() {
         // 共用狀態要在建立視窗之前註冊：設定檔裡的視窗會比 setup 更早建立，
         // 視窗一載入就可能呼叫用到這些狀態的指令（例如主視窗的置頂開關）
         .manage(overlay::OverlayState::default())
+        .manage(offline::OfflineState::default())
         .manage(account::AccountState::default())
         .manage(shortcuts::ShortcutMap::default())
         .manage(dock::DockState::default())

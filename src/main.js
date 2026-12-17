@@ -42,6 +42,7 @@ function renderSettings() {
   $("engineNote").textContent = eng.note;
   fieldsBox.innerHTML = "";
 
+  if (eng.id === "offline") return renderOffline();
   if (eng.fields.length === 0) {
     fieldsBox.innerHTML = `<div class="no-fields">這個引擎不需要任何設定，可以直接使用。</div>`;
     return;
@@ -65,6 +66,67 @@ function renderSettings() {
     fieldsBox.appendChild(label);
   }
 }
+
+// ---------- 離線翻譯：需要的模型、已下載的語言、下載進度 ----------
+const mb = (b) => (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + " MB";
+async function renderOffline() {
+  fieldsBox.innerHTML = `<div class="offline">
+      <div id="offPlan" class="off-plan">讀取中…</div>
+      <div class="off-title">已下載</div>
+      <div id="offList" class="off-list"></div>
+    </div>`;
+  refreshOfflinePlan();
+  const list = await invoke("offline_list").catch(() => []);
+  const box = $("offList");
+  if (!box) return;
+  if (!list.length) {
+    box.innerHTML = `<div class="muted">還沒有下載任何語言</div>`;
+    return;
+  }
+  const total = list.reduce((s, m) => s + m.bytes, 0);
+  box.innerHTML = list.map((m) => `<div class="off-row"><span>${m.label}</span><span class="muted">${mb(m.bytes)}</span>
+      <button class="off-del" data-key="${m.key}" title="刪除（之後用到會再下載）">刪除</button></div>`).join("")
+    + `<div class="off-row total"><span>合計</span><span>${mb(total)}</span><span></span></div>`;
+  for (const b of box.querySelectorAll(".off-del")) {
+    b.onclick = async () => {
+      if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "確定？"; return; }
+      await invoke("offline_delete", { key: b.dataset.key }).catch((e) => setStatus(String(e), true));
+      renderOffline();
+    };
+  }
+}
+async function refreshOfflinePlan() {
+  const el = $("offPlan");
+  if (!el) return;
+  if (source.value === "auto") {
+    el.textContent = "來源是「自動偵測」：翻譯時判斷語言，第一次遇到的語言組合會自動下載。";
+    return;
+  }
+  try {
+    const plan = await invoke("offline_plan", { source: source.value, target: target.value });
+    const via = plan.route.length > 1 ? `（經由英文：${plan.route.join(" + ")}）` : `（${plan.route.join("")}）`;
+    el.textContent = plan.downloadBytes
+      ? `第一次翻譯會下載約 ${mb(plan.downloadBytes)}${via}，之後就能離線使用。`
+      : `已經可以離線翻譯${via}。`;
+  } catch (e) {
+    el.textContent = String(e);
+  }
+}
+source.addEventListener("change", () => { if (engineSel.value === "offline") refreshOfflinePlan(); });
+target.addEventListener("change", () => { if (engineSel.value === "offline") refreshOfflinePlan(); });
+
+// 下載進度（主視窗翻譯、工作區域翻譯都會觸發）
+window.__TAURI__.event.listen("offline-progress", ({ payload: p }) => {
+  if (p.phase === "download") {
+    const pct = p.total ? Math.floor((p.done / p.total) * 100) : 0;
+    setStatus(`下載離線語言（${p.label}）${pct}% · ${mb(p.done)} / ${mb(p.total)}`);
+  } else if (p.phase === "done") {
+    setStatus(`已下載：${p.label}，之後可以離線翻譯`);
+    if (engineSel.value === "offline") renderOffline();
+  } else {
+    setStatus(`下載離線語言失敗（${p.label}）`, true);
+  }
+});
 
 function missingRequired() {
   const eng = currentEngine();

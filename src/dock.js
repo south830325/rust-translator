@@ -400,3 +400,20 @@ buildItems();
 rememberBaseHeight();
 if (settings.autoHide) document.body.classList.add("hidden");
 kick(600);
+
+// ---------- 離線翻譯下載通知（工作區域觸發下載時，主視窗可能沒開）----------
+(() => {
+  let announced = "";
+  window.__TAURI__?.event.listen("offline-progress", ({ payload: p }) => {
+    if (p.phase === "download" && announced !== p.label) {
+      announced = p.label;
+      window.Dock.toast(`第一次使用，正在下載離線語言：${p.label}`);
+    } else if (p.phase === "done") {
+      announced = "";
+      window.Dock.toast(`離線語言下載完成：${p.label}`);
+    } else if (p.phase === "error") {
+      announced = "";
+      window.Dock.toast(`離線語言下載失敗：${p.label}`, true);
+    }
+  });
+})();
