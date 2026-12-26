@@ -57,7 +57,7 @@
   }
 
   // 會套用翻譯風格（俚語模式等）的 AI 引擎
-  const AI_ENGINES = ["openai", "gemini"];
+  const AI_ENGINES = ["openai", "gemini", "claude"];
 
   // ---------- 翻譯風格（同一時間只有一個插件能設定；主視窗、遮罩翻譯都會套用）----------
   const STYLE_KEY = "translateStyle";

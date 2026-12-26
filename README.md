@@ -284,6 +284,13 @@ Google 和 Microsoft 要求每個 App 自己申請。申請好後，有兩種用
 | DeepL | API Key | 免費版 key 結尾為 `:fx` |
 | Microsoft Translator | API Key、區域 | Azure Translator，每月有免費額度 |
 | AI 翻譯（OpenAI 相容） | API 網址、Key、模型 | OpenAI、DeepSeek、通義千問、本機 Ollama 等 |
+| Claude（Anthropic） | API Key、模型（選填） | 到 console.anthropic.com 建立 Key。模型留空 = `claude-haiku-5-5`。俚語模式也會套用 |
+| 百度翻譯 | APP ID、密鑰 | 百度翻譯開放平台（fanyi-api.baidu.com）開通「通用文本翻譯」 |
+| 有道翻譯 | 應用 ID、應用密鑰 | 有道智雲（ai.youdao.com）建立應用並綁定「文本翻譯」 |
+| Papago | Client ID、Client Secret | NAVER Cloud Platform 開通 Papago Translation（韓文特別好） |
+| 彩雲小譯 | Token | 彩雲科技開放平台申請小譯 Token（中日英很順） |
+| 騰訊翻譯 | SecretId、SecretKey、地域（選填） | 騰訊雲開通「機器翻譯」；電腦時間要正確 |
+| 火山翻譯 | Access Key ID、Secret Access Key | 火山引擎開通「機器翻譯」，每月前 200 萬字免費 |
 | 離線翻譯（本機） | 不用 | 在自己的電腦上翻譯，不用網路、不用金鑰、文字不會送出去。見下方「離線翻譯」 |
 | Google Gemini | API Key、模型（選填） | 到 [Google AI Studio](https://aistudio.google.com/) 按「Get API key」建立（有免費額度）。模型留空 = `gemini-3.8-flash`，想更快更便宜可填 `gemini-3.5-flash-lite`。俚語模式也會套用 |
 | LibreTranslate | 伺服器網址 | 開源，可自架 |

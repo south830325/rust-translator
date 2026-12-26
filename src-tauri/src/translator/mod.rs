@@ -8,6 +8,9 @@
 //!
 //! 前端的下拉選單和設定欄位會自動從 `registry()` 產生，不需要改 HTML。
 
+pub mod baidu;
+pub mod caiyun;
+pub mod claude;
 pub mod deepl;
 pub mod gemini;
 pub mod google_cloud;
@@ -16,6 +19,11 @@ pub mod libre;
 pub mod microsoft;
 pub mod mymemory;
 pub mod openai;
+pub mod papago;
+pub mod sign;
+pub mod tencent;
+pub mod volcengine;
+pub mod youdao;
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -47,6 +55,8 @@ pub struct TranslateResult {
 #[serde(rename_all = "camelCase")]
 pub struct EngineConfig {
     pub api_key: Option<String>,
+    /// 第二把金鑰（百度、有道、騰訊、火山、Papago 都是「ID + 密鑰」兩組）
+    pub api_secret: Option<String>,
     pub region: Option<String>,
     pub base_url: Option<String>,
     pub model: Option<String>,
@@ -237,6 +247,67 @@ pub fn registry() -> Vec<EngineInfo> {
             ],
         },
         EngineInfo {
+            id: "claude",
+            name: "Claude（Anthropic）",
+            note: "Anthropic 的 AI 模型。到 console.anthropic.com 建立 API Key。模型留空會用 claude-haiku-5-5（快、便宜）；想要更好的品質可以填 claude-sonnet-5-5。俚語模式也會套用。",
+            fields: vec![
+                field("apiKey", "API Key", "sk-ant-...", true, true),
+                field("model", "模型", "留空 = claude-haiku-5-5", false, false),
+            ],
+        },
+        EngineInfo {
+            id: "baidu",
+            name: "百度翻譯",
+            note: "到百度翻譯開放平台（fanyi-api.baidu.com）註冊、開通「通用文本翻譯」，在管理控制台取得 APP ID 和密鑰。標準版每月有免費額度。",
+            fields: vec![
+                field("apiKey", "APP ID", "2015063000000001", false, true),
+                field("apiSecret", "密鑰", "", true, true),
+            ],
+        },
+        EngineInfo {
+            id: "youdao",
+            name: "有道翻譯（有道智雲）",
+            note: "到有道智雲（ai.youdao.com）建立應用並綁定「文本翻譯」服務，取得應用 ID 和應用密鑰。新帳戶有體驗金。",
+            fields: vec![
+                field("apiKey", "應用 ID", "", false, true),
+                field("apiSecret", "應用密鑰", "", true, true),
+            ],
+        },
+        EngineInfo {
+            id: "papago",
+            name: "Papago（NAVER）",
+            note: "韓文翻譯特別好。到 NAVER Cloud Platform 開通 Papago Translation、建立 Application，取得 Client ID 和 Client Secret。",
+            fields: vec![
+                field("apiKey", "Client ID", "", false, true),
+                field("apiSecret", "Client Secret", "", true, true),
+            ],
+        },
+        EngineInfo {
+            id: "caiyun",
+            name: "彩雲小譯",
+            note: "中日英翻譯很順。到彩雲科技開放平台（platform.caiyunapp.com）申請小譯 Token（每月有免費額度）。",
+            fields: vec![field("apiKey", "Token", "", true, true)],
+        },
+        EngineInfo {
+            id: "tencent",
+            name: "騰訊翻譯（騰訊雲）",
+            note: "到騰訊雲開通「機器翻譯」，在「訪問管理 → API 密鑰」建立 SecretId / SecretKey。每月有免費額度。請確認電腦時間正確（簽名會檢查時間）。",
+            fields: vec![
+                field("apiKey", "SecretId", "AKID...", false, true),
+                field("apiSecret", "SecretKey", "", true, true),
+                field("region", "地域", "留空 = ap-guangzhou", false, false),
+            ],
+        },
+        EngineInfo {
+            id: "volcengine",
+            name: "火山翻譯（字節跳動）",
+            note: "到火山引擎開通「機器翻譯」，在「訪問控制 → 密鑰管理」建立 Access Key。每月前 200 萬字免費。",
+            fields: vec![
+                field("apiKey", "Access Key ID", "AKLT...", false, true),
+                field("apiSecret", "Secret Access Key", "", true, true),
+            ],
+        },
+        EngineInfo {
             id: "libre",
             name: "LibreTranslate",
             note: "開源翻譯服務，可自架（docker run -p 5000:5000 libretranslate/libretranslate）。",
@@ -267,6 +338,13 @@ pub fn build(
         "microsoft" => Box::new(microsoft::Microsoft::new(cfg)?),
         "openai" => Box::new(openai::OpenAi::new(cfg, style)?),
         "gemini" => Box::new(gemini::Gemini::new(cfg, style)?),
+        "claude" => Box::new(claude::Claude::new(cfg, style)?),
+        "baidu" => Box::new(baidu::Baidu::new(cfg)?),
+        "youdao" => Box::new(youdao::Youdao::new(cfg)?),
+        "papago" => Box::new(papago::Papago::new(cfg)?),
+        "caiyun" => Box::new(caiyun::Caiyun::new(cfg)?),
+        "tencent" => Box::new(tencent::Tencent::new(cfg)?),
+        "volcengine" => Box::new(volcengine::Volcengine::new(cfg)?),
         "libre" => Box::new(libre::Libre::new(cfg)?),
         "mymemory" => Box::new(mymemory::MyMemory),
         other => return Err(TranslateError::UnknownEngine(other.into())),
