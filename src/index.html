@@ -16,6 +16,7 @@
       <select id="engine"></select>
       <button id="settingsBtn" title="引擎設定">⚙</button>
       <button id="ttsBtn" title="朗讀設定：語音、語速、音量">🔊</button>
+      <button id="jpBtn" title="日文查詞和假名注音">📖</button>
       <button id="pinBtn" class="active" title="視窗永遠在最上層，不會被其他程式蓋住（再按一次取消）">📌 置頂</button>
     </div>
   </header>
@@ -35,6 +36,18 @@
       <button id="ttsTest">試聽</button>
     </div>
     <p id="ttsNote" class="muted"></p>
+  </section>
+
+  <!-- 日文查詞＋假名注音（jp.js） -->
+  <section id="jpPanel" hidden>
+    <div class="jp-head">
+      <input id="jpQuery" placeholder="輸入日文單字查詢，或點下面句子裡的詞" spellcheck="false" />
+      <button id="jpSearch">查詢</button>
+      <span id="jpSrc" class="muted"></span>
+    </div>
+    <div id="jpText" class="jp-text"></div>
+    <div id="jpResult" class="jp-result"></div>
+    <p class="jp-foot muted"><span id="jpAttr"></span><button id="jpDictDel" class="linkish" hidden>刪除辭典</button></p>
   </section>
 
   <div class="langbar">
@@ -106,6 +119,7 @@
   </footer>
 
   <script src="tts.js"></script>
+  <script src="jp.js"></script>
   <script src="main.js"></script>
 </body>
 </html>

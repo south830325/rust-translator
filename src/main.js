@@ -171,6 +171,7 @@ async function doTranslate() {
       },
     });
     output.value = res.text;
+    scheduleJp();
     const detected = res.detectedSource ? `（偵測：${res.detectedSource}）` : "";
     setStatus(`完成 · ${res.engine}${detected}`);
   } catch (err) {
@@ -279,6 +280,166 @@ $("ttsTest").addEventListener("click", (e) => {
     Object.keys(TTS_SAMPLE).find((k) => tag.split("-")[0] === k.split("-")[0]);
   const zhKey = tag.startsWith("zh") ? (/tw|hk|hant/i.test(tag) ? "zh-TW" : "zh-CN") : null;
   sayFrom(e.currentTarget, TTS_SAMPLE[zhKey || key] || TTS_SAMPLE.en, tag);
+});
+
+// ---------- 日文查詞＋假名注音 ----------
+const jpPanel = $("jpPanel");
+$("jpAttr").textContent = window.JP.ATTRIBUTION;
+let jpWords = []; // 目前顯示的句子：[{ text, parts }]
+let jpTimer = 0;
+
+// 哪一邊是日文：原文優先，其次是譯文
+function jpSourceText() {
+  if (source.value === "ja" || (source.value === "auto" && window.JP.hasKana(input.value))) return ["原文", input.value];
+  if (target.value === "ja" || window.JP.hasKana(output.value)) return ["譯文", output.value];
+  return ["", ""];
+}
+
+async function refreshJpText() {
+  if (jpPanel.hidden) return;
+  const [label, text] = jpSourceText();
+  $("jpSrc").textContent = label ? `注音：${label}` : "";
+  const box = $("jpText");
+  if (!text.trim()) {
+    jpWords = [];
+    box.innerHTML = "";
+    return;
+  }
+  try {
+    jpWords = await window.JP.furigana(text.slice(0, 2000));
+    box.innerHTML = jpWords
+      .map((w, i) => (w.text.trim() ? `<span class="w" data-i="${i}">${window.JP.rubyHtml(w.parts)}</span>` : window.JP.esc(w.text)))
+      .join("")
+      .replace(/\n/g, "<br>");
+  } catch (err) {
+    jpWords = [];
+    box.innerHTML = `<span class="muted">${window.JP.esc(String(err))}</span>`;
+  }
+}
+const scheduleJp = () => { clearTimeout(jpTimer); jpTimer = setTimeout(refreshJpText, 600); };
+input.addEventListener("input", scheduleJp);
+source.addEventListener("change", scheduleJp);
+target.addEventListener("change", scheduleJp);
+
+// 點句子裡的詞：從這個詞開始往後查（辭典會找最長的詞，並還原活用）
+$("jpText").addEventListener("click", (e) => {
+  const w = e.target.closest(".w");
+  if (!w) return;
+  const i = +w.dataset.i;
+  const rest = jpWords.slice(i).map((x) => x.text).join("");
+  jpLookup(rest, i);
+});
+$("jpSearch").addEventListener("click", () => jpLookup($("jpQuery").value));
+$("jpQuery").addEventListener("keydown", (e) => { if (e.key === "Enter") jpLookup($("jpQuery").value); });
+
+function showDownload(msg = "") {
+  $("jpResult").innerHTML =
+    `<div class="jp-dl"><div>查詞要先下載 JMdict 日英辭典（約 10 MB，只要下載一次，之後離線查詢）。</div>` +
+    `<button id="jpInstall">下載辭典</button><progress id="jpProg" hidden></progress>` +
+    `<div id="jpDlMsg" class="muted">${window.JP.esc(msg)}</div></div>`;
+  $("jpInstall").addEventListener("click", async (e) => {
+    e.target.disabled = true;
+    $("jpProg").hidden = false;
+    $("jpDlMsg").textContent = "下載中…";
+    try {
+      const n = await window.JP.install();
+      $("jpResult").innerHTML = `<div class="muted">辭典已安裝（${n.toLocaleString()} 個詞）。點上面句子裡的詞，或輸入單字查詢。</div>`;
+      $("jpDictDel").hidden = false;
+      if (pendingLookup) jpLookup(...pendingLookup);
+    } catch (err) {
+      e.target.disabled = false;
+      $("jpProg").hidden = true;
+      $("jpDlMsg").textContent = String(err);
+    }
+  });
+}
+if (window.__TAURI__) {
+  window.__TAURI__.event.listen("dict-progress", (e) => {
+    const p = e.payload, bar = $("jpProg"), msg = $("jpDlMsg");
+    if (!bar || !msg) return;
+    if (p.phase === "download") {
+      if (p.total) { bar.max = p.total; bar.value = p.done; } else bar.removeAttribute("value");
+      msg.textContent = `下載中… ${(p.done / 1048576).toFixed(1)} MB` + (p.total ? ` / ${(p.total / 1048576).toFixed(1)} MB` : "");
+    } else if (p.phase === "build") {
+      bar.removeAttribute("value");
+      msg.textContent = "建立索引中…（約十幾秒）";
+    }
+  });
+}
+
+let pendingLookup = null;
+async function jpLookup(text, wordIndex = -1) {
+  text = (text || "").trim();
+  if (!text) return;
+  pendingLookup = [text, wordIndex];
+  const box = $("jpResult");
+  box.innerHTML = `<div class="muted">查詢中…</div>`;
+  let hits;
+  try {
+    hits = await window.JP.lookup(text);
+  } catch (err) {
+    if (String(err) === "NO_DICT") return showDownload();
+    box.innerHTML = `<div class="muted">${window.JP.esc(String(err))}</div>`;
+    return;
+  }
+  pendingLookup = null;
+  $("jpDictDel").hidden = false;
+  // 標出句子裡對到的詞
+  for (const el of $("jpText").querySelectorAll(".w.hit")) el.classList.remove("hit");
+  if (wordIndex >= 0 && hits[0]) {
+    let len = 0;
+    for (let i = wordIndex; i < jpWords.length && len < hits[0].matched.length; i++) {
+      len += jpWords[i].text.length;
+      $("jpText").querySelector(`.w[data-i="${i}"]`)?.classList.add("hit");
+    }
+  }
+  if (!hits.length) {
+    box.innerHTML = `<div class="muted">辭典裡找不到「${window.JP.esc(text.slice(0, 12))}」</div>`;
+    return;
+  }
+  const E = window.JP.esc;
+  box.innerHTML = hits.map((h, i) =>
+    `<div class="jp-hit"><span class="jp-word">${E(h.word)}</span>` +
+    (h.reading ? `<span class="jp-read">【${E(h.reading)}】</span>` : "") +
+    (h.common ? `<span class="jp-badge">常用</span>` : "") +
+    (h.inflection ? `<span class="jp-infl">${E(h.matched)}：${E(h.inflection)}</span>` : "") +
+    `<button class="jp-say ghost" data-i="${i}" title="朗讀">🔊</button>` +
+    (h.forms.length ? `<div class="muted">其他寫法：${h.forms.map(E).join("、")}</div>` : "") +
+    `<ol>${h.senses.map((s) => `<li>${s.pos ? `<span class="jp-pos">${E(s.pos)}</span>` : ""}${E(s.gloss)}</li>`).join("")}</ol></div>`,
+  ).join("");
+  for (const b of box.querySelectorAll(".jp-say")) {
+    const h = hits[+b.dataset.i];
+    b.addEventListener("click", () => sayFrom(b, h.reading || h.word, "ja"));
+  }
+}
+
+// 刪除辭典：按兩次確認（不用 confirm() 對話框）
+let jpDelArmed = 0;
+$("jpDictDel").addEventListener("click", async () => {
+  const b = $("jpDictDel");
+  if (!jpDelArmed) {
+    b.textContent = "再按一次確認刪除";
+    jpDelArmed = setTimeout(() => { jpDelArmed = 0; b.textContent = "刪除辭典"; }, 3000);
+    return;
+  }
+  clearTimeout(jpDelArmed);
+  jpDelArmed = 0;
+  b.textContent = "刪除辭典";
+  try {
+    await window.JP.remove();
+    b.hidden = true;
+    $("jpResult").innerHTML = `<div class="muted">辭典已刪除</div>`;
+  } catch (err) {
+    setStatus(String(err), true);
+  }
+});
+
+$("jpBtn").addEventListener("click", async () => {
+  jpPanel.hidden = !jpPanel.hidden;
+  $("jpBtn").classList.toggle("active", !jpPanel.hidden);
+  if (jpPanel.hidden) return;
+  refreshJpText();
+  try { $("jpDictDel").hidden = !(await window.JP.status()).installed; } catch (e) { /* 預覽模式 */ }
 });
 
 // ---------- 工作區域遮罩 ----------

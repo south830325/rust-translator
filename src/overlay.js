@@ -28,7 +28,7 @@ const BASE_DEFAULTS = {
   tlSize: 0,           // 覆蓋原文的譯文字級（px），0 = 自動（跟原文一樣大）
   showOriginal: false,
   autoSpeak: false,    // 有新譯文時自動朗讀
-  display: "inplace", // inplace = 譯文蓋在原文正上方；block = 整塊顯示在區域裡
+  display: "inplace", // inplace = 譯文蓋在原文正上方；block = 整塊顯示在區域裡；furigana = 不翻譯，原文漢字標假名
 };
 
 // ---------- 狀態 ----------
@@ -126,6 +126,9 @@ function blendHex(base, over, a) {
   return "#" + b.map((v, i) => Math.round(v * (1 - a) + o[i] * a).toString(16).padStart(2, "0")).join("");
 }
 
+// 覆蓋原文和原文注音都是一行一行蓋在原文上
+const perLine = (r) => r.display === "inplace" || r.display === "furigana";
+
 // 覆蓋原文：每一行譯文放在原文那一行的位置，用原文的背景色蓋住原文
 function inplaceHtml(r) {
   const x = rt(r.id);
@@ -135,9 +138,10 @@ function inplaceHtml(r) {
       const t = x.lineTrans[i] ?? "";
       if (!t.trim()) return;
       const bg = blendHex(l.bg, r.color, r.opacity);
-      html += `<div class="tl" style="left:calc(${l.x * 100}% - 2px);top:calc(${l.y * 100}% - 2px);` +
+      const ruby = x.lineRuby ? x.lineRuby[i] : null;
+      html += `<div class="tl${ruby != null ? " ruby" : ""}" style="left:calc(${l.x * 100}% - 2px);top:calc(${l.y * 100}% - 2px);` +
         `width:calc(${l.w * 100}% + 4px);height:calc(${l.h * 100}% + 4px);background:${bg};color:${readableText(bg, l.fg)}">` +
-        `<span>${escapeHtml(t)}</span></div>`;
+        `<span>${ruby != null ? ruby : escapeHtml(t)}</span></div>`;
     });
   }
   if (x.error) html += `<div class="tl-err">⚠ ${escapeHtml(x.error)}</div>`;
@@ -161,7 +165,8 @@ function fitLines(el) {
       span.style.fontSize = r.tlSize + "px";
       continue;
     }
-    let size = Math.max(9, Math.round(box.clientHeight * 0.78));
+    // 原文注音：假名在字的上方，字要小一點才放得下
+    let size = Math.max(9, Math.round(box.clientHeight * (box.classList.contains("ruby") ? 0.56 : 0.78)));
     span.style.fontSize = size + "px";
     while (size > 9 && span.scrollWidth > box.clientWidth - 2) {
       size -= 1;
@@ -173,7 +178,7 @@ function fitLines(el) {
 function resultHtml(r) {
   const x = rt(r.id);
   if (r.refresh === 0 && !x.translated && !x.lineTrans && !x.error) return "";
-  if (r.display === "inplace" && (x.lineTrans || (x.error && !x.translated))) return "";
+  if (perLine(r) && (x.lineTrans || (x.error && !x.translated))) return "";
   let html = "";
   if (r.showOriginal && x.text) html += `<div class="orig">${escapeHtml(x.text)}</div>`;
   if (x.translated) html += escapeHtml(x.translated);
@@ -189,7 +194,7 @@ function updateRegionView(r) {
   if (!el) return;
   el.querySelector(".result").innerHTML = resultHtml(r);
   const ip = el.querySelector(".inplace");
-  ip.innerHTML = r.display === "inplace" ? inplaceHtml(r) : "";
+  ip.innerHTML = perLine(r) ? inplaceHtml(r) : "";
   fitLines(ip);
   el.style.background = regionBg(r);
   el.style.borderRadius = (r.radius || 0) + "px";
@@ -231,7 +236,7 @@ function render() {
 
     const inplace = document.createElement("div");
     inplace.className = "inplace";
-    inplace.innerHTML = r.display === "inplace" ? inplaceHtml(r) : "";
+    inplace.innerHTML = perLine(r) ? inplaceHtml(r) : "";
     el.appendChild(inplace);
 
     const label = document.createElement("div");
@@ -293,7 +298,7 @@ function syncControls() {
     $("rbRefresh").value = String(r.refresh);
     $("rbLang").value = r.ocrLang;
     // 覆蓋原文看 tlSize（0 = 自動），區塊模式看 fontSize
-    $("rbFont").value = String(r.display === "inplace" ? r.tlSize || 0 : r.fontSize);
+    $("rbFont").value = String(perLine(r) ? r.tlSize || 0 : r.fontSize);
     $("rbDisplay").value = r.display;
     $("rbOriginal").checked = r.showOriginal;
     $("rbSpeak").checked = !!r.autoSpeak;
@@ -587,11 +592,21 @@ $("rbNameInput").addEventListener("change", (e) => {
   if (r && !e.target.value.trim()) e.target.value = r.name; // 清空就恢復原名
 });
 $("rbNameInput").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === "Escape") e.target.blur(); });
-$("rbDisplay").addEventListener("change", (e) => setOnSelected({ display: e.target.value }));
+$("rbDisplay").addEventListener("change", (e) => {
+  const r = selected();
+  const wasFurigana = r?.display === "furigana";
+  setOnSelected({ display: e.target.value });
+  // 換到／換出「原文注音」：舊的結果不能用，立刻重新辨識
+  if (r && (wasFurigana || r.display === "furigana")) {
+    Object.assign(rt(r.id), { lineTrans: null, lineRuby: null, translated: "", key: "" });
+    if (r.refresh !== 0 || rt(r.id).lastRun) enqueue(r);
+    else updateRegionView(r);
+  }
+});
 $("rbFont").addEventListener("change", (e) => {
   const v = Number(e.target.value);
   const r = state.regions.find((x) => x.id === state.selected);
-  if (!r || r.display === "inplace") setOnSelected({ tlSize: v });
+  if (!r || perLine(r)) setOnSelected({ tlSize: v });
   else setOnSelected({ fontSize: v || 16 }); // 區塊模式沒有「自動」，當作 16
 });
 $("rbOriginal").addEventListener("change", (e) => setOnSelected({ showOriginal: e.target.checked }));
@@ -771,10 +786,27 @@ async function runRegion(r) {
       // 偶爾一次辨識不到（例如畫面正在動畫）不要馬上清掉譯文，連續 2 次才清
       x.emptyCount = (x.emptyCount || 0) + 1;
       if ((x.lineTrans || x.translated) && x.emptyCount < 2) return;
-      Object.assign(x, { text: "", lines: [], lineTrans: null, translated: "", key: "", emptyCount: 0 });
+      Object.assign(x, { text: "", lines: [], lineTrans: null, lineRuby: null, translated: "", key: "", emptyCount: 0 });
       return;
     }
     x.emptyCount = 0;
+    // 原文注音：不翻譯，每一行原文標上假名（Windows 內建的日文分析器，不用網路）
+    if (r.display === "furigana") {
+      const fkey = ["furigana", text].join("|");
+      x.text = text;
+      if (fkey === x.key) {
+        if (x.lineRuby && lines.length === x.lineRuby.length) x.lines = lines;
+        return;
+      }
+      const texts = lines.length ? lines.map((l) => l.text) : [text];
+      x.lineRuby = await window.JP.lineRuby(texts);
+      x.lines = lines;
+      x.lineTrans = lines.length ? texts : null;
+      x.translated = text;
+      x.key = fkey;
+      return;
+    }
+    x.lineRuby = null;
     // 文字和翻譯設定都沒變 → 不重複翻譯（省 API 額度），但位置可能變了，要更新。
     // 比對時忽略空白差異，OCR 偶爾多一個少一個空白不會造成重新翻譯
     const style = ["openai", "gemini", "claude"].includes(s.engine) ? activeStyle() : null; // AI 引擎才套用翻譯風格
@@ -803,6 +835,7 @@ async function runRegion(r) {
     window.ErrLog?.error(`區域 ${r.name || r.id}：${x.error}`);
     x.translated = "";
     x.lineTrans = null;
+    x.lineRuby = null;
     x.key = "";
   } finally {
     x.busy = false;

@@ -68,9 +68,10 @@
       </select>
     </label>
     <label>顯示
-      <select id="rbDisplay" title="覆蓋原文：每行譯文蓋在原文正上方；區塊：譯文整塊顯示在區域裡">
+      <select id="rbDisplay" title="覆蓋原文：每行譯文蓋在原文正上方；區塊：譯文整塊顯示在區域裡；原文注音：不翻譯，在日文漢字上標假名">
         <option value="inplace">覆蓋原文</option>
         <option value="block">區塊</option>
+        <option value="furigana">原文注音（日文）</option>
       </select>
     </label>
     <label title="譯文字體大小。覆蓋原文模式選「自動」= 跟原文一樣大">字級
@@ -95,6 +96,7 @@
   <div id="toast" hidden></div>
 
   <script src="tts.js"></script>
+  <script src="jp.js"></script>
   <script src="overlay.js"></script>
 </body>
 </html>

@@ -1,5 +1,6 @@
 mod account;
 mod dock;
+mod japanese;
 mod ocr;
 mod offline;
 mod overlay;
@@ -88,6 +89,11 @@ pub fn run() {
             app_build,
             tts::tts_voices,
             tts::tts_speak,
+            japanese::jp_furigana,
+            japanese::dict_status,
+            japanese::dict_install,
+            japanese::dict_delete,
+            japanese::dict_lookup,
             offline::offline_done,
             offline::offline_file,
             offline::offline_list,
@@ -130,6 +136,7 @@ pub fn run() {
         .manage(account::AccountState::default())
         .manage(shortcuts::ShortcutMap::default())
         .manage(dock::DockState::default())
+        .manage(japanese::DictState::default())
         .setup(|app| {
             report::init(app.handle()); // 錯誤記錄（最先，之後的錯誤才記得到）
             ocr::tesseract::init(app.handle()); // 內建 Tesseract 的位置
