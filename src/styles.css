@@ -129,3 +129,18 @@ footer { gap: 12px; }
 .jp-dl progress { width: 100%; }
 .jp-foot { margin: 0; font-size: 11px; display: flex; gap: 10px; align-items: center; }
 .linkish { background: none; border: none; padding: 0; color: var(--muted); text-decoration: underline; font-size: 11px; cursor: pointer; }
+
+/* 版面修正：隱藏的面板真的隱藏、標籤不被擠成直排、視窗變窄時自動換行 */
+#jpPanel[hidden], #ttsPanel[hidden] { display: none; }
+header { flex-wrap: wrap; gap: 8px; }
+.engine { flex-wrap: wrap; justify-content: flex-end; }
+.engine label, #workbar .wb-title, #workbar label, #langbar > .muted:first-child, #langMsg, .pill, #wbCount { white-space: nowrap; }
+#workbar, #langbar { flex-wrap: wrap; row-gap: 6px; }
+@media (max-width: 640px) {
+  html, body { height: auto; min-height: 100%; overflow-y: auto; }
+  main { flex: none; grid-template-columns: 1fr; grid-auto-rows: 160px; }
+  .engine label { display: none; }
+  .engine { width: 100%; justify-content: flex-start; }
+  .engine select { flex: 1 1 100%; min-width: 0; }
+  #workbar .spacer, #langbar .spacer { display: none; }
+}
