@@ -10,7 +10,7 @@
 <body class="edit">
   <!-- 工具列：只在編輯模式顯示 -->
   <div id="toolbar">
-    <span id="tbGrip" title="拖曳移動工具列（雙擊回到上方中間）">⠿</span>
+    <span id="tbGrip" title="拖曳移動工具列（雙擊回到上方中間）"><i data-icon="grip-vertical"></i></span>
     <span class="count"><b id="count">0</b> / <span id="max">20</span></span>
     <span class="sep"></span>
     <label>顏色 <input id="color" type="color" value="#3b82f6" /></label>
@@ -84,8 +84,8 @@
     </label>
     <label class="check"><input id="rbOriginal" type="checkbox" /> 顯示原文</label>
     <label class="check" title="有新譯文時自動念出來（語音在主視窗的「朗讀設定」選）"><input id="rbSpeak" type="checkbox" /> 自動朗讀</label>
-    <button id="rbSay" title="朗讀這個區域的譯文（再按一次停止）">朗讀</button>
-    <button id="rbRun">立即刷新</button>
+    <button id="rbSay" title="朗讀這個區域的譯文（再按一次停止）"><i data-icon="volume-2"></i>朗讀</button>
+    <button id="rbRun"><i data-icon="refresh-cw"></i>立即刷新</button>
   </div>
 
   <div id="hint">按住滑鼠拖曳，拉出工作區域（最多 20 個）<br /><small>點選區域後按 Delete 刪除 · 雙擊標籤可改名 · 方向鍵微調 · 鎖定後拖曳標籤可移動、按「解鎖」回到編輯</small></div>
@@ -95,6 +95,7 @@
   <div id="workTag"></div>
   <div id="toast" hidden></div>
 
+  <script src="icons.js"></script>
   <script src="tts.js"></script>
   <script src="jp.js"></script>
   <script src="overlay.js"></script>

@@ -7,7 +7,7 @@
 //     name: "我的插件",
 //     version: "1.0.0",
 //     description: "一句話說明",
-//     icon: "🧩",                  // emoji 或 1~2 個字
+//     icon: "puzzle",              // 內建圖示名稱（見 icons.js），或 emoji、1~2 個字
 //     color: "#0ea5e9",           // 圖示底色
 //     permissions: ["translate"], // translate / clipboard / overlay / network / style / theme
 //     panel: true,                // false = 點了只執行 open()，不開視窗
@@ -86,6 +86,15 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
+  // 圖示：內建圖示名稱照用；其他當成 emoji 或文字，最多 2 個字。
+  // 以前安裝的範例插件用 emoji，換成同一套線條圖示
+  const OLD_ICONS = { "slang-core": ["💬", "message-square-quote"], skins: ["🎨", "palette"], "clipboard-translate": ["📋", "clipboard"], "overlay-toggle": ["🎯", "target"], "sticky-note": ["📝", "sticky-note"] };
+  function iconOf(id, icon) {
+    icon = String(icon || "puzzle");
+    if (Object.hasOwn(OLD_ICONS, id) && OLD_ICONS[id][0] === icon) return OLD_ICONS[id][1];
+    return window.Icons.has(icon) ? icon : [...icon].slice(0, 2).join("");
+  }
+
   // ---------- 儲存 ----------
   function load() {
     try { return JSON.parse(localStorage.getItem(STORE_KEY) || "[]"); } catch (e) { return []; }
@@ -93,6 +102,7 @@
   // 匯入的設定檔裡的插件（untrusted）：使用者確認權限之前一律不執行
   let plugins = load().filter((p) => p && typeof p.code === "string" && /^[a-z0-9][a-z0-9-]{1,39}$/.test(p.id)).map((p) => ({
     ...p,
+    icon: iconOf(p.id, p.icon),
     permissions: (Array.isArray(p.permissions) ? p.permissions : []).filter((k) => Object.hasOwn(PERMS, k)),
     color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : "#0ea5e9",
     enabled: !!p.enabled && !p.untrusted,
@@ -111,7 +121,7 @@
     const perms = Array.isArray(meta.permissions) ? meta.permissions.map(String) : [];
     const unknown = perms.filter((p) => !PERMS[p]);
     if (unknown.length) throw `不認識的權限：${unknown.join("、")}`;
-    const icon = [...String(meta.icon || "🧩")].slice(0, 2).join("");
+    const icon = iconOf(id, meta.icon);
     return {
       id, name,
       version: String(meta.version || "1.0.0").slice(0, 20),
@@ -123,7 +133,7 @@
     };
   }
 
-  const tileBg = (color) => `linear-gradient(160deg, ${color}, ${shade(color, -0.35)})`;
+  const tileBg = (color) => shade(color, -0.28);
   function shade(hex, k) {
     const n = parseInt(hex.slice(1), 16);
     const f = (v) => Math.max(0, Math.min(255, Math.round(v + (k < 0 ? v * k : (255 - v) * k))));
@@ -275,7 +285,7 @@
     if (p.panel) {
       for (const f of $("pluginFrames").children) f.classList.toggle("hidden", f !== r.frame);
       activeId = id;
-      $("pvIcon").textContent = p.icon;
+      window.Icons.put($("pvIcon"), p.icon);
       $("pvIcon").style.background = tileBg(p.color);
       $("pvName").textContent = p.name;
       window.Dock.openPopover($("pluginView"), p.pinned ? "plugin:" + id : "plugins");
@@ -332,7 +342,7 @@
       case "theme.clear": need(p, "theme"); clearSkinOf(p.id); return null;
       case "style.clear": need(p, "style"); clearStyleOf(p.id); return null;
       case "notify":
-        window.Dock.toast(`${p.icon} ${p.name}：${args[0].slice(0, 200)}`);
+        window.Dock.toast(`${p.name}：${args[0].slice(0, 200)}`);
         return null;
       case "settings": {
         const s = mainSettings();
@@ -443,7 +453,7 @@
     const box = $("pluginConfirm");
     const perms = meta.permissions.length
       ? `<ul>${meta.permissions.map((k) => `<li class="${PERMS[k].net ? "warn" : ""}"><b>${PERMS[k].label}</b>：${PERMS[k].desc}</li>`).join("")}</ul>`
-      : `<div class="none">✓ 不需要任何權限</div>`;
+      : `<div class="none">${window.Icons.svg("check")}不需要任何權限</div>`;
     box.innerHTML = `
       <div class="ex"><span class="plug-tile"></span>
         <div class="ex-text"><h3></h3><div></div></div></div>
@@ -454,7 +464,7 @@
         <button class="pbtn" data-act="cancel">取消</button>
       </div>`;
     const tile = box.querySelector(".plug-tile");
-    tile.textContent = meta.icon;
+    window.Icons.put(tile, meta.icon);
     tile.style.background = tileBg(meta.color);
     box.querySelector("h3").textContent = `${meta.name}  v${meta.version}`;
     box.querySelector(".ex-text div:last-child").textContent =
@@ -517,10 +527,10 @@
             <button class="pbtn small" data-act="toggle">${p.enabled ? "停用" : p.untrusted ? "檢查並啟用" : "啟用"}</button>
             <button class="pbtn small ${removeArmed === p.id ? "danger" : ""}" data-act="remove">${removeArmed === p.id ? "再按一次移除" : "移除"}</button>
           </div>
-          ${running.get(p.id)?.error ? `<div class="plug-err">⚠ ${esc(running.get(p.id).error)}</div>` : ""}
+          ${running.get(p.id)?.error ? `<div class="plug-err">${window.Icons.svg("triangle-alert")}${esc(running.get(p.id).error)}</div>` : ""}
         </div>`;
       const tile = row.querySelector(".plug-tile");
-      tile.textContent = p.icon;
+      window.Icons.put(tile, p.icon);
       tile.style.background = tileBg(p.color);
       row.querySelector(".plug-name").textContent = p.name;
       row.querySelector(".plug-name").insertAdjacentHTML("beforeend", `<small>v${esc(p.version)}</small>`);
@@ -587,7 +597,7 @@
       row.innerHTML = `<span class="plug-tile"></span><div class="ex-text"><div></div><div></div></div>
         <button class="pbtn small">${find(ex.id) ? "重新安裝" : "安裝"}</button>`;
       const tile = row.querySelector(".plug-tile");
-      tile.textContent = ex.icon;
+      window.Icons.put(tile, ex.icon);
       tile.style.background = tileBg(ex.color);
       row.querySelector(".ex-text div:first-child").textContent = ex.name;
       row.querySelector(".ex-text div:last-child").textContent = ex.description;
@@ -628,7 +638,7 @@
   // ---------- 範例插件 ----------
   const EXAMPLES = [
     {
-      id: "slang-core", name: "翻譯品質核心", icon: "💬", color: "#a855f7",
+      id: "slang-core", name: "翻譯品質核心", icon: "message-square-quote", color: "#a855f7",
       description: "俚語模式：情境詞庫包 + AI 潤飾提示詞，讓迷因、遊戲黑話、網路流行語翻得道地",
       code: `// 翻譯品質核心（俚語與網路用語）
 // - 情境詞庫包：勾選領域標籤（二次元/動漫、歐美遊戲圈、Reddit/推特迷因、日文網路流行語）
@@ -639,16 +649,16 @@ let refreshSlang = null; // setup 裡設定，open 時呼叫
 plugin({
   id: "slang-core",
   name: "翻譯品質核心",
-  version: "1.0.1",
+  version: "1.0.2",
   description: "俚語模式：情境詞庫包 + AI 潤飾提示詞，讓迷因、遊戲黑話、網路流行語翻得道地",
-  icon: "💬",
+  icon: "message-square-quote",
   color: "#a855f7",
   permissions: ["style"],
 
   setup(api) {
     const PACKS = [
       {
-        id: "anime", icon: "🎌", name: "二次元/動漫", hint: "二次元、動漫、輕小說與宅圈用語",
+        id: "anime", name: "二次元/動漫", hint: "二次元、動漫、輕小說與宅圈用語",
         terms: {
           "推し": "本命／推（最支持的角色或偶像）",
           "推し活": "推活（應援本命的各種活動）",
@@ -680,7 +690,7 @@ plugin({
         },
       },
       {
-        id: "gaming", icon: "🎮", name: "歐美遊戲圈", hint: "歐美遊戲社群、電競與實況的黑話",
+        id: "gaming", name: "歐美遊戲圈", hint: "歐美遊戲社群、電競與實況的黑話",
         terms: {
           "GG": "GG（打得好／認輸）",
           "GG EZ": "GG 太簡單了（嘲諷）",
@@ -716,7 +726,7 @@ plugin({
         },
       },
       {
-        id: "memes", icon: "🐸", name: "Reddit/推特迷因", hint: "Reddit、推特（X）上的英文迷因與網路用語",
+        id: "memes", name: "Reddit/推特迷因", hint: "Reddit、推特（X）上的英文迷因與網路用語",
         terms: {
           "based": "說得好、有種",
           "cringe": "尷尬到腳趾摳地",
@@ -753,7 +763,7 @@ plugin({
         },
       },
       {
-        id: "jpnet", icon: "🇯🇵", name: "日文網路流行語", hint: "日本網路（2ch、推特、實況）的流行語",
+        id: "jpnet", name: "日文網路流行語", hint: "日本網路（2ch、推特、實況）的流行語",
         terms: {
           "草": "笑死（網路用語「草」＝大笑；一般的「草」照常翻譯）",
           "www": "哈哈哈（笑死）",
@@ -850,7 +860,7 @@ plugin({
       $("tags").innerHTML = PACKS.map((p) => \`
         <label class="tag \${cfg.tags.includes(p.id) ? "on" : ""}" title="\${esc(p.hint)}">
           <input type="checkbox" data-id="\${p.id}" \${cfg.tags.includes(p.id) ? "checked" : ""}>
-          \${p.icon} \${esc(p.name)} <small>\${Object.keys(p.terms).length}</small>
+          \${esc(p.name)} <small>\${Object.keys(p.terms).length}</small>
         </label>\`).join("");
     }
 
@@ -890,8 +900,8 @@ plugin({
       $("tog").classList.toggle("on", cfg.on);
       const st = $("state");
       if (!cfg.on) { st.className = "muted"; st.textContent = "目前關閉：翻譯照一般方式進行。"; }
-      else if (!aiEngine) { st.className = "warn"; st.textContent = "⚠ 已開啟，但主視窗的翻譯引擎不是 AI 引擎（「AI 翻譯（OpenAI 相容）」或「Google Gemini」），一般引擎無法接受指示，所以不會生效。"; }
-      else { st.className = "ok"; st.textContent = "✓ 已開啟：AI 翻譯時會自動附加指示，詞庫只會送出這段文字裡有出現的詞。"; }
+      else if (!aiEngine) { st.className = "warn"; st.textContent = "已開啟，但主視窗的翻譯引擎不是 AI 引擎（「AI 翻譯（OpenAI 相容）」或「Google Gemini」），一般引擎無法接受指示，所以不會生效。"; }
+      else { st.className = "ok"; st.textContent = "已開啟：AI 翻譯時會自動附加指示，詞庫只會送出這段文字裡有出現的詞。"; }
       const s = build();
       const n = s.glossary.length;
       $("preview").textContent = \`【指示】\\n\${s.prompt}\\n\\n【詞庫】共 \${n} 個詞\${n ? "，例如：\\n" + s.glossary.slice(0, 8).map(([a, b]) => \`- \${a} → \${b}\`).join("\\n") : (target === "zh-TW" || target === "zh-CN" ? "" : "（目標語言不是中文，只附加指示）")}\`;
@@ -949,7 +959,7 @@ plugin({
 });`,
     },
     {
-      id: "skins", name: "外觀皮膚", icon: "🎨", color: "#ec4899",
+      id: "skins", name: "外觀皮膚", icon: "palette", color: "#ec4899",
       description: "一鍵換皮膚（電競霓虹、和風、極簡白、賽博龐克、深夜藍），也能自訂顏色、字型和匯入／匯出",
       code: `// 外觀皮膚：一鍵換皮膚、自訂顏色與字型、匯入／匯出（分享給朋友）
 // 皮膚會套用到翻譯視窗、Dock 和卡片、工作區域工具列、蓋在原文上的譯文。
@@ -959,9 +969,9 @@ let skinsRefresh = null;
 plugin({
   id: "skins",
   name: "外觀皮膚",
-  version: "1.0.0",
+  version: "1.0.1",
   description: "一鍵換皮膚（電競霓虹、和風、極簡白、賽博龐克、深夜藍），也能自訂顏色、字型和匯入／匯出",
-  icon: "🎨",
+  icon: "palette",
   color: "#ec4899",
   permissions: ["theme", "clipboard"],
 
@@ -1161,14 +1171,14 @@ plugin({
 });`,
     },
     {
-      id: "clipboard-translate", name: "剪貼簿翻譯", icon: "📋", color: "#0ea5e9",
+      id: "clipboard-translate", name: "剪貼簿翻譯", icon: "clipboard", color: "#0ea5e9",
       description: "打開時自動翻譯剪貼簿裡的文字，可以一鍵複製結果",
       code: `plugin({
   id: "clipboard-translate",
   name: "剪貼簿翻譯",
-  version: "1.0.0",
+  version: "1.0.1",
   description: "打開時自動翻譯剪貼簿裡的文字，可以一鍵複製結果",
-  icon: "📋",
+  icon: "clipboard",
   color: "#0ea5e9",
   permissions: ["translate", "clipboard"],
 
@@ -1216,14 +1226,14 @@ plugin({
 });`,
     },
     {
-      id: "overlay-toggle", name: "遮罩快速切換", icon: "🎯", color: "#22c55e",
+      id: "overlay-toggle", name: "遮罩快速切換", icon: "target", color: "#22c55e",
       description: "不開視窗：按一下就在「鎖定顯示」和「隱藏」之間切換",
       code: `plugin({
   id: "overlay-toggle",
   name: "遮罩快速切換",
-  version: "1.0.0",
+  version: "1.0.1",
   description: "不開視窗：按一下就在「鎖定顯示」和「隱藏」之間切換",
-  icon: "🎯",
+  icon: "target",
   color: "#22c55e",
   permissions: ["overlay"],
   panel: false,
@@ -1240,14 +1250,14 @@ plugin({
 });`,
     },
     {
-      id: "sticky-note", name: "便利貼", icon: "📝", color: "#f59e0b",
+      id: "sticky-note", name: "便利貼", icon: "sticky-note", color: "#f59e0b",
       description: "隨手記事，內容自動儲存（不需要任何權限）",
       code: `plugin({
   id: "sticky-note",
   name: "便利貼",
-  version: "1.0.0",
+  version: "1.0.1",
   description: "隨手記事，內容自動儲存（不需要任何權限）",
-  icon: "📝",
+  icon: "sticky-note",
   color: "#f59e0b",
   permissions: [],
 

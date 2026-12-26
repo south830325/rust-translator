@@ -1,9 +1,9 @@
 plugin({
   id: "sticky-note",
   name: "便利貼",
-  version: "1.0.0",
+  version: "1.0.1",
   description: "隨手記事，內容自動儲存（不需要任何權限）",
-  icon: "📝",
+  icon: "sticky-note",
   color: "#f59e0b",
   permissions: [],
 

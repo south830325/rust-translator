@@ -54,8 +54,8 @@
       return `<div class="krow">
           <div class="k-name">${a.name}${a.sub ? `<small>${a.sub}</small>` : ""}</div>
           <button class="kbtn ${cls}" data-id="${a.id}">${rec ? "請按下按鍵…" : k ? pretty(k) : "未設定"}</button>
-          <button class="kclear" data-clear="${a.id}" title="清除" ${k ? "" : "hidden"}>×</button>
-        </div>${errors[a.id] ? `<div class="kerr">⚠ ${errors[a.id]}</div>` : ""}`;
+          <button class="kclear" data-clear="${a.id}" title="清除" aria-label="清除" ${k ? "" : "hidden"}>${window.Icons.svg("x")}</button>
+        </div>${errors[a.id] ? `<div class="kerr">${window.Icons.svg("triangle-alert")}${errors[a.id]}</div>` : ""}`;
     }).join("");
     const hint = $("keyHint");
     hint.classList.toggle("error", !!errors._);

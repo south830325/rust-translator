@@ -503,7 +503,7 @@ async function jpLookup(text, wordIndex = -1) {
     (h.reading ? `<span class="jp-read">【${E(h.reading)}】</span>` : "") +
     (h.common ? `<span class="jp-badge">常用</span>` : "") +
     (h.inflection ? `<span class="jp-infl">${E(h.matched)}：${E(h.inflection)}</span>` : "") +
-    `<button class="jp-say ghost" data-i="${i}" title="朗讀" aria-label="朗讀">念</button>` +
+    `<button class="jp-say ghost" data-i="${i}" title="朗讀" aria-label="朗讀">${window.Icons.svg("volume-2")}</button>` +
     (h.forms.length ? `<div class="muted">其他寫法：${h.forms.map(E).join("、")}</div>` : "") +
     `<ol>${h.senses.map((s) => `<li>${s.pos ? `<span class="jp-pos">${E(s.pos)}</span>` : ""}${E(s.gloss)}</li>`).join("")}</ol></div>`,
   ).join("");
@@ -595,9 +595,9 @@ function renderLangBar(message = "", isError = false) {
   if (bar.hidden) return;
   $("langChips").innerHTML = essentials
     .map((l) => {
-      const [cls, mark, tip] = l.installed ? ["ok", "✓", "Windows 語言套件"]
-        : l.bundled ? ["ok bundled", "✓", "內建（Tesseract），不用安裝"] : ["no", "✗", "無法辨識：請安裝 Windows 語言套件"];
-      return `<span class="lchip ${cls}" title="${tip}">${mark} ${l.name}</span>`;
+      const [cls, mark, tip] = l.installed ? ["ok", "check", "Windows 語言套件"]
+        : l.bundled ? ["ok bundled", "check", "內建（Tesseract），不用安裝"] : ["no", "x", "無法辨識：請安裝 Windows 語言套件"];
+      return `<span class="lchip ${cls}" title="${tip}">${window.Icons.svg(mark)}${l.name}</span>`;
     })
     .join("");
   const missing = essentials.filter((l) => !l.installed && !l.bundled); // 真的不能用的
@@ -650,7 +650,9 @@ function renderStyleBadge() {
   el.hidden = !st;
   if (!st) return;
   const ai = ["openai", "gemini", "claude"].includes(engineSel.value); // AI 引擎才會套用翻譯風格
-  el.textContent = `${st.icon || "🎨"} ${st.label || "翻譯風格"}${ai ? "" : "（AI 引擎才會生效）"}`;
+  const icon = window.Icons.has(st.icon) ? st.icon : "message-square-quote";
+  el.textContent = `${st.label || "翻譯風格"}${ai ? "" : "（AI 引擎才會生效）"}`;
+  el.insertAdjacentHTML("afterbegin", window.Icons.svg(icon));
   el.classList.toggle("off", !ai);
   el.title = `由插件「${st.ownerName || st.owner}」開啟。${ai ? "AI 翻譯時會自動附加指示和詞庫。" : "目前的翻譯引擎不是 AI，所以不會套用。"}`;
 }

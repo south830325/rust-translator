@@ -40,13 +40,13 @@ body.edit .region:hover .label, .region.selected .label, .region.hover .label, b
 .label .nm { overflow: hidden; text-overflow: ellipsis; }
 /* 改名中：標籤可以超出區域寬度，輸入框不會被切掉 */
 .label.editing { max-width: none; overflow: visible; opacity: 1; z-index: 5; }
-.label .nm-input { font: inherit; color: #111; border: 1px solid #2563eb; border-radius: 3px; padding: 0 4px; outline: none; background: #fff; min-width: 4em; }
+.label .nm-input { font: inherit; color: #111; border: 1px solid #2b50d4; border-radius: 3px; padding: 0 4px; outline: none; background: #fff; min-width: 4em; }
 .label .grip { display: none; margin-right: 4px; color: #555; cursor: move; }
 .label .unlock {
   display: none; margin-left: 8px; padding: 0 7px; font: inherit; font-size: 12px; line-height: 18px;
   border: 1px solid rgba(0,0,0,.45); border-radius: 4px; background: #fff; color: #111; cursor: pointer;
 }
-.label .unlock:hover { background: #2563eb; color: #fff; border-color: #2563eb; }
+.label .unlock:hover { background: #2b50d4; color: #fff; border-color: #2b50d4; }
 body:not(.edit) .label { cursor: move; }
 body:not(.edit) .label .grip, body:not(.edit) .label .unlock { display: inline-block; }
 .label input { font: inherit; border: none; outline: none; background: transparent; width: 140px; padding: 0; }
@@ -92,7 +92,7 @@ body.tb-dragging, body.tb-dragging * { cursor: grabbing !important; }
   border: 1px solid rgba(255,255,255,.15); border-radius: 7px; padding: 4px 10px; cursor: pointer;
 }
 #toolbar button:hover { background: rgba(255,255,255,.2); }
-#toolbar button.primary { background: #2563eb; border-color: #2563eb; }
+#toolbar button.primary { background: #2b50d4; border-color: #2b50d4; }
 #toolbar button.danger { background: #dc2626; border-color: #dc2626; }
 kbd { font: inherit; font-size: 11px; opacity: .75; }
 
@@ -124,7 +124,7 @@ kbd { font: inherit; font-size: 11px; opacity: .75; }
   width: 120px; font: inherit; color: #fff; background: #3a3d44;
   border: 1px solid rgba(255,255,255,.15); border-radius: 6px; padding: 3px 8px; outline: none;
 }
-#rbNameInput:focus { border-color: #60a5fa; }
+#rbNameInput:focus { border-color: #8fa9ff; }
 #regionbar select, #regionbar button {
   font: inherit; color: #fff; background-color: #3a3d44;
   border: 1px solid rgba(255,255,255,.15); border-radius: 6px; padding: 3px 8px; cursor: pointer;
@@ -222,3 +222,21 @@ body.at-edge #workFrame, body.at-edge #workTag { opacity: 1; }
 
 /* 覆蓋原文 + 指定字級：底色框跟著字變大，多出來的部分不裁掉 */
 .tl.fixed { overflow: visible; padding: 1px 4px; z-index: 1; }
+
+/* ---------- 圖示與外觀（和主視窗、Dock 同一套）---------- */
+.ic { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -2px; }
+#tbGrip .ic { width: 16px; height: 16px; display: block; }
+#regionbar button .ic, .unlock .ic, .tl-err .ic, .err .ic { margin-right: 4px; }
+.unlock .ic { width: 12px; height: 12px; }
+#toolbar, #regionbar { background: rgba(22, 26, 46, .95); border: 1px solid rgba(160, 180, 255, .2); }
+#toolbar input, #regionbar input { accent-color: #4d70e6; }
+#toolbar button, #regionbar button, #regionbar select { transition: background-color .15s, border-color .15s; }
+#regionbar button:hover, #regionbar select:hover { background-color: #4c5160; }
+#rbSay.on { background: #facc15; color: #14286f; }
+.region.selected { outline: 2px solid #4d70e6; box-shadow: 0 0 0 1px rgba(255, 255, 255, .85); }
+.handle { width: 11px; height: 11px; border-radius: 3px; border-color: #1d3fbb; }
+.label { padding: 3px 8px; border-radius: 6px; border-color: rgba(20, 40, 111, .35); background: rgba(255, 255, 255, .92); color: #172033; }
+.label .grip { color: #56607a; line-height: 0; }
+.label .unlock { border-color: rgba(20, 40, 111, .35); }
+:focus-visible { outline: 2px solid #facc15; outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

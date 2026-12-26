@@ -7,16 +7,16 @@ let refreshSlang = null; // setup 裡設定，open 時呼叫
 plugin({
   id: "slang-core",
   name: "翻譯品質核心",
-  version: "1.0.1",
+  version: "1.0.2",
   description: "俚語模式：情境詞庫包 + AI 潤飾提示詞，讓迷因、遊戲黑話、網路流行語翻得道地",
-  icon: "💬",
+  icon: "message-square-quote",
   color: "#a855f7",
   permissions: ["style"],
 
   setup(api) {
     const PACKS = [
       {
-        id: "anime", icon: "🎌", name: "二次元/動漫", hint: "二次元、動漫、輕小說與宅圈用語",
+        id: "anime", name: "二次元/動漫", hint: "二次元、動漫、輕小說與宅圈用語",
         terms: {
           "推し": "本命／推（最支持的角色或偶像）",
           "推し活": "推活（應援本命的各種活動）",
@@ -48,7 +48,7 @@ plugin({
         },
       },
       {
-        id: "gaming", icon: "🎮", name: "歐美遊戲圈", hint: "歐美遊戲社群、電競與實況的黑話",
+        id: "gaming", name: "歐美遊戲圈", hint: "歐美遊戲社群、電競與實況的黑話",
         terms: {
           "GG": "GG（打得好／認輸）",
           "GG EZ": "GG 太簡單了（嘲諷）",
@@ -84,7 +84,7 @@ plugin({
         },
       },
       {
-        id: "memes", icon: "🐸", name: "Reddit/推特迷因", hint: "Reddit、推特（X）上的英文迷因與網路用語",
+        id: "memes", name: "Reddit/推特迷因", hint: "Reddit、推特（X）上的英文迷因與網路用語",
         terms: {
           "based": "說得好、有種",
           "cringe": "尷尬到腳趾摳地",
@@ -121,7 +121,7 @@ plugin({
         },
       },
       {
-        id: "jpnet", icon: "🇯🇵", name: "日文網路流行語", hint: "日本網路（2ch、推特、實況）的流行語",
+        id: "jpnet", name: "日文網路流行語", hint: "日本網路（2ch、推特、實況）的流行語",
         terms: {
           "草": "笑死（網路用語「草」＝大笑；一般的「草」照常翻譯）",
           "www": "哈哈哈（笑死）",
@@ -218,7 +218,7 @@ plugin({
       $("tags").innerHTML = PACKS.map((p) => `
         <label class="tag ${cfg.tags.includes(p.id) ? "on" : ""}" title="${esc(p.hint)}">
           <input type="checkbox" data-id="${p.id}" ${cfg.tags.includes(p.id) ? "checked" : ""}>
-          ${p.icon} ${esc(p.name)} <small>${Object.keys(p.terms).length}</small>
+          ${esc(p.name)} <small>${Object.keys(p.terms).length}</small>
         </label>`).join("");
     }
 
@@ -258,8 +258,8 @@ plugin({
       $("tog").classList.toggle("on", cfg.on);
       const st = $("state");
       if (!cfg.on) { st.className = "muted"; st.textContent = "目前關閉：翻譯照一般方式進行。"; }
-      else if (!aiEngine) { st.className = "warn"; st.textContent = "⚠ 已開啟，但主視窗的翻譯引擎不是 AI 引擎（「AI 翻譯（OpenAI 相容）」或「Google Gemini」），一般引擎無法接受指示，所以不會生效。"; }
-      else { st.className = "ok"; st.textContent = "✓ 已開啟：AI 翻譯時會自動附加指示，詞庫只會送出這段文字裡有出現的詞。"; }
+      else if (!aiEngine) { st.className = "warn"; st.textContent = "已開啟，但主視窗的翻譯引擎不是 AI 引擎（「AI 翻譯（OpenAI 相容）」或「Google Gemini」），一般引擎無法接受指示，所以不會生效。"; }
+      else { st.className = "ok"; st.textContent = "已開啟：AI 翻譯時會自動附加指示，詞庫只會送出這段文字裡有出現的詞。"; }
       const s = build();
       const n = s.glossary.length;
       $("preview").textContent = `【指示】\n${s.prompt}\n\n【詞庫】共 ${n} 個詞${n ? "，例如：\n" + s.glossary.slice(0, 8).map(([a, b]) => `- ${a} → ${b}`).join("\n") : (target === "zh-TW" || target === "zh-CN" ? "" : "（目標語言不是中文，只附加指示）")}`;

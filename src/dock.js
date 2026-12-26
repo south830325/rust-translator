@@ -33,55 +33,40 @@ const saveSettings = () => localStorage.setItem("dock", JSON.stringify(settings)
 let overlayMode = "hidden"; // edit / locked / hidden
 let regionCount = (JSON.parse(localStorage.getItem("workAreas") || "{}").regions ?? []).length;
 
-// ---------- 圖示 ----------
-const ICON = {
-  translate: '<path d="M4 5h8M8 3v2M5.5 5c.8 3 3 5.5 6 7M10.5 5c-.8 3.2-3 6-6.5 8"/><path d="M13 21l4-9 4 9M14.5 18h5"/>',
-  areas: '<rect x="3" y="3" width="18" height="18" rx="2" stroke-dasharray="3 2.5"/><path d="M12 8v8M8 12h8"/>',
-  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
-  unlock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>',
-  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
-  eyeOff: '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
-  refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
-  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
-  power: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/>',
-  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
-  keyboard: '<rect x="2" y="6" width="20" height="13" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 15h10"/>',
-  puzzle: '<path d="M9 3h4v2.5a1.5 1.5 0 0 0 3 0V3h3a2 2 0 0 1 2 2v3h-2.5a1.5 1.5 0 0 0 0 3H21v3a2 2 0 0 1-2 2h-3v-2.5a1.5 1.5 0 0 0-3 0V16H9v-3H6.5a1.5 1.5 0 0 1 0-3H9z"/>',
-};
-
-// 每個按鈕：做什麼、提示文字、是否「啟用中」、徽章數字
+// 每個按鈕：做什麼、提示文字、是否「啟用中」、徽章數字。圖示名稱見 icons.js
+// 顏色代表用途：LOGO＝翻譯視窗、藍＝工作區域、灰＝設定類；啟用中變成黃色（右側另有指示條）
 const BASE_ITEMS = [
-  { id: "translate", color: "g-blue", label: "翻譯視窗", icon: () => ICON.translate,
+  { id: "translate", color: "g-logo", label: "翻譯視窗", img: "logo-tile.svg",
     run: () => invoke("main_show") },
-  { id: "areas", color: "g-orange", label: "編輯工作區域", icon: () => ICON.areas,
+  { id: "areas", color: "g-mask", label: "編輯工作區域", icon: () => "scan-text",
     active: () => overlayMode === "edit", badge: () => regionCount,
     run: () => invoke("overlay_show", { edit: true }) },
   // 鎖頭是開關：未鎖定 → 鎖定；已鎖定 → 解除鎖定（回到編輯模式）
-  { id: "lock", color: "g-green",
+  { id: "lock", color: "g-mask",
     label: () => (overlayMode === "locked" ? "解除鎖定" : "鎖定顯示"),
     hint: () => (overlayMode === "locked" ? "回到編輯模式" : "滑鼠可穿透"),
-    icon: () => (overlayMode === "locked" ? ICON.lock : ICON.unlock),
+    icon: () => (overlayMode === "locked" ? "lock" : "lock-open"),
     active: () => overlayMode === "locked",
     run: () => invoke("overlay_show", { edit: overlayMode === "locked" }) },
-  { id: "toggle", color: "g-purple",
+  { id: "toggle", color: "g-mask",
     label: () => (overlayMode === "hidden" ? "顯示遮罩" : "隱藏遮罩"),
-    icon: () => (overlayMode === "hidden" ? ICON.eyeOff : ICON.eye),
+    icon: () => (overlayMode === "hidden" ? "eye-off" : "eye"),
     run: () => (overlayMode === "hidden" ? invoke("overlay_show", { edit: false }) : invoke("overlay_hide")) },
-  { id: "refresh", color: "g-pink", label: "全部刷新", hint: "重新辨識翻譯", icon: () => ICON.refresh,
+  { id: "refresh", color: "g-mask", label: "全部刷新", hint: "重新辨識翻譯", icon: () => "refresh-cw",
     run: (el) => {
       emit("ocr-refresh-all");
       el.classList.remove("spin"); void el.offsetWidth; el.classList.add("spin");
     } },
   "divider",
-  { id: "plugins", color: "g-teal", label: "插件", hint: "安裝與管理", icon: () => ICON.puzzle,
+  { id: "plugins", color: "g-tool", label: "插件", hint: "安裝與管理", icon: () => "puzzle",
     active: () => !$("pluginPanel").hidden, run: () => window.PluginHost?.toggleManager() },
-  { id: "account", color: "g-amber", label: "帳戶與設定檔", hint: () => window.Account?.hint() || "", icon: () => ICON.user,
+  { id: "account", color: "g-tool", label: "帳戶與設定檔", hint: () => window.Account?.hint() || "", icon: () => "user-round",
     active: () => !$("accountPanel").hidden, run: () => window.Account?.toggle() },
-  { id: "keys", color: "g-indigo", label: "全域快捷鍵", hint: "自訂按鍵", icon: () => ICON.keyboard,
+  { id: "keys", color: "g-tool", label: "全域快捷鍵", hint: "自訂按鍵", icon: () => "keyboard",
     active: () => !$("keysPanel").hidden, run: () => window.Keys?.toggle() },
-  { id: "settings", color: "g-gray", label: "Dock 設定", icon: () => ICON.gear,
+  { id: "settings", color: "g-tool", label: "Dock 設定", icon: () => "settings",
     active: () => !panel.hidden, run: () => togglePanel() },
-  { id: "exit", color: "g-dark", label: () => (exitArmed ? "再按一次結束程式" : "結束程式"), icon: () => ICON.power,
+  { id: "exit", color: "g-exit", label: () => (exitArmed ? "再按一次結束程式" : "結束程式"), icon: () => "power",
     run: (el) => armExit(el) },
 ];
 
@@ -108,13 +93,16 @@ function buildItems() {
     const el = document.createElement("div");
     el.className = `item ${cfg.color || ""}`;
     if (cfg.text !== undefined) {
-      // 插件圖示：使用者自訂的文字或 emoji（用 textContent，不會被當成 HTML）
+      // 插件圖示：內建圖示名稱，或作者自訂的文字、emoji（不會被當成 HTML）
       el.innerHTML = `<span class="ptext"></span><span class="ind"></span><span class="badge"></span>`;
-      el.querySelector(".ptext").textContent = cfg.text;
+      window.Icons.put(el.querySelector(".ptext"), cfg.text);
       if (cfg.bg) el.style.background = cfg.bg;
+    } else if (cfg.img) {
+      el.innerHTML = `<img src="${cfg.img}" alt="" draggable="false" /><span class="ind"></span><span class="badge"></span>`;
     } else {
-      el.innerHTML = `<svg viewBox="0 0 24 24"></svg><span class="ind"></span><span class="badge"></span>`;
+      el.innerHTML = `<span class="pic"></span><span class="ind"></span><span class="badge"></span>`;
     }
+    el.setAttribute("role", "button");
     el.addEventListener("click", () => cfg.run(el));
     itemsBox.appendChild(el);
     anim.push({ el, cfg, scale: 1, vel: 0, center: 0 });
@@ -127,7 +115,15 @@ function buildItems() {
 function refreshItems() {
   for (const a of anim) {
     const { el, cfg } = a;
-    if (cfg.icon) el.querySelector("svg").innerHTML = cfg.icon();
+    if (cfg.icon) {
+      const name = cfg.icon();
+      const pic = el.querySelector(".pic");
+      if (pic.dataset.name !== name) {
+        pic.dataset.name = name;
+        pic.innerHTML = window.Icons.svg(name);
+      }
+    }
+    el.setAttribute("aria-label", val(cfg.label));
     el.classList.toggle("active", !!cfg.active?.());
     const b = el.querySelector(".badge");
     const n = cfg.badge?.() ?? 0;

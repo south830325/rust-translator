@@ -1,9 +1,9 @@
 plugin({
   id: "clipboard-translate",
   name: "剪貼簿翻譯",
-  version: "1.0.0",
+  version: "1.0.1",
   description: "打開時自動翻譯剪貼簿裡的文字，可以一鍵複製結果",
-  icon: "📋",
+  icon: "clipboard",
   color: "#0ea5e9",
   permissions: ["translate", "clipboard"],
 

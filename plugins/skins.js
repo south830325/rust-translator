@@ -6,9 +6,9 @@ let skinsRefresh = null;
 plugin({
   id: "skins",
   name: "外觀皮膚",
-  version: "1.0.0",
+  version: "1.0.1",
   description: "一鍵換皮膚（電競霓虹、和風、極簡白、賽博龐克、深夜藍），也能自訂顏色、字型和匯入／匯出",
-  icon: "🎨",
+  icon: "palette",
   color: "#ec4899",
   permissions: ["theme", "clipboard"],
 

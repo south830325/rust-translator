@@ -21,7 +21,7 @@
   <section id="panel" class="popover" hidden>
     <header>
       <div class="p-icon">
-        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="18" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <i data-icon="panel-right"></i>
       </div>
       <div>
         <h2>右側懸浮 Dock 控制台</h2>
@@ -31,7 +31,7 @@
     <hr />
     <div class="row">
       <span class="r-label">
-        <svg viewBox="0 0 24 24"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>
+        <i data-icon="droplet"></i>
         毛玻璃透明度
       </span>
       <span class="r-value" id="opacityVal"></span>
@@ -39,7 +39,7 @@
     <input id="opacity" type="range" min="0" max="90" step="1" />
     <div class="row">
       <span class="r-label">
-        <svg viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+        <i data-icon="maximize-2"></i>
         懸停放大強度
       </span>
       <span class="r-value" id="magnifyVal"></span>
@@ -63,14 +63,14 @@
       </div>
     </div>
     <hr />
-    <button id="openReport" class="pbtn" style="width:100%">回報問題…</button>
+    <button id="openReport" class="pbtn" style="width:100%"><i data-icon="bug"></i>回報問題…</button>
   </section>
 
   <!-- 回報問題 -->
   <section id="reportPanel" class="popover" hidden>
     <header>
       <div class="p-icon">
-        <svg viewBox="0 0 24 24"><path d="M8 6a4 4 0 0 1 8 0v1H8z"/><rect x="6" y="7" width="12" height="13" rx="6"/><path d="M12 11v9M3 13h3M18 13h3M4 7l3 2M20 7l-3 2M4 20l3-3M20 20l-3-3"/></svg>
+        <i data-icon="bug"></i>
       </div>
       <div>
         <h2>回報問題</h2>
@@ -94,7 +94,7 @@
   <section id="accountPanel" class="popover" hidden>
     <header>
       <div class="p-icon">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+        <i data-icon="user-round"></i>
       </div>
       <div>
         <h2>帳戶與設定檔</h2>
@@ -141,7 +141,7 @@
   <section id="keysPanel" class="popover" hidden>
     <header>
       <div class="p-icon">
-        <svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 15h10"/></svg>
+        <i data-icon="keyboard"></i>
       </div>
       <div>
         <h2>全域快捷鍵</h2>
@@ -160,7 +160,7 @@
   <section id="pluginPanel" class="popover" hidden>
     <header>
       <div class="p-icon">
-        <svg viewBox="0 0 24 24"><path d="M9 3h4v2.5a1.5 1.5 0 0 0 3 0V3h3a2 2 0 0 1 2 2v3h-2.5a1.5 1.5 0 0 0 0 3H21v3a2 2 0 0 1-2 2h-3v-2.5a1.5 1.5 0 0 0-3 0V16H9v-3H6.5a1.5 1.5 0 0 1 0-3H9z"/></svg>
+        <i data-icon="puzzle"></i>
       </div>
       <div>
         <h2>插件</h2>
@@ -195,13 +195,14 @@
     <div class="pv-head">
       <span id="pvIcon" class="pv-icon"></span>
       <span id="pvName" class="pv-name"></span>
-      <button id="pvClose" class="pv-close" title="關閉">✕</button>
+      <button aria-label="關閉" id="pvClose" class="pv-close" title="關閉"><i data-icon="x"></i></button>
     </div>
     <div id="pluginFrames"></div>
   </section>
 
   <div id="dockToast" hidden></div>
 
+  <script src="icons.js"></script>
   <script src="dock.js"></script>
   <script src="keys.js"></script>
   <script src="account.js"></script>

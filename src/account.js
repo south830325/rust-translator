@@ -99,8 +99,8 @@
       return `<div class="prof ${active ? "active" : ""}" data-id="${p.id}" title="${active ? "使用中" : "點一下切換到這組設定"}">
         <span class="pf-name">${name}</span>
         ${active ? '<span class="pf-tag">使用中</span>' : '<button data-act="use">切換</button>'}
-        <button data-act="rename" title="重新命名">✎</button>
-        ${active ? "" : `<button class="del ${delArmed === p.id ? "armed" : ""}" data-act="del" title="刪除">${delArmed === p.id ? "確定刪除" : "✕"}</button>`}
+        <button data-act="rename" title="重新命名" aria-label="重新命名">${window.Icons.svg("pencil")}</button>
+        ${active ? "" : `<button class="del ${delArmed === p.id ? "armed" : ""}" data-act="del" title="刪除">${delArmed === p.id ? "確定刪除" : window.Icons.svg("x")}</button>`}
       </div>`;
     }).join("");
     const input = $("profList").querySelector("input[data-rename]");
@@ -192,7 +192,7 @@
   let account = null; // { provider, email, name }
   try { account = JSON.parse(localStorage.getItem("account") || "null"); } catch (e) { account = null; }
   let busy = "";
-  const PROVIDER_STYLE = { google: { icon: "G", bg: "#ea4335" }, microsoft: { icon: "M", bg: "#2563eb" } };
+  const PROVIDER_STYLE = { google: { bg: "#c5221f" }, microsoft: { bg: "#2b50d4" } };
 
   const clients = () => {
     let c = {};
@@ -210,7 +210,7 @@
   function renderAccount() {
     const box = $("acBox");
     if (account) {
-      const st = PROVIDER_STYLE[account.provider] || { icon: "?", bg: "#64748b" };
+      const st = PROVIDER_STYLE[account.provider] || { bg: "#56607a" };
       const initial = [...(account.name || account.email || "?")][0].toUpperCase();
       box.innerHTML = `<div class="ac-user">
           <div class="ac-avatar" style="background:${st.bg}">${esc(initial)}</div>
@@ -221,7 +221,7 @@
     } else {
       box.innerHTML = `<div class="ac-login">${providers.map((p) => `
           <button class="pbtn" data-login="${p.id}" ${configured(p) && !busy ? "" : "disabled"}>
-            <b style="color:${PROVIDER_STYLE[p.id].bg}">${PROVIDER_STYLE[p.id].icon}</b> 用 ${p.name} 帳戶登入</button>`).join("")}
+            ${window.Icons.svg("log-in")}用 ${p.name} 帳戶登入</button>`).join("")}
         </div>
         <p class="ac-note ${busy ? "" : ""}" id="acMsg">${busy || (providers.some(configured)
           ? "登入後可以把設定同步到你自己的雲端硬碟（Google 雲端硬碟 / OneDrive 的 App 專用資料夾）。"

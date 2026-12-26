@@ -1,9 +1,9 @@
 plugin({
   id: "overlay-toggle",
   name: "遮罩快速切換",
-  version: "1.0.0",
+  version: "1.0.1",
   description: "不開視窗：按一下就在「鎖定顯示」和「隱藏」之間切換",
-  icon: "🎯",
+  icon: "target",
   color: "#22c55e",
   permissions: ["overlay"],
   panel: false,

@@ -144,7 +144,7 @@ function inplaceHtml(r) {
         `<span>${ruby != null ? ruby : escapeHtml(t)}</span></div>`;
     });
   }
-  if (x.error) html += `<div class="tl-err">⚠ ${escapeHtml(x.error)}</div>`;
+  if (x.error) html += `<div class="tl-err">${window.Icons.svg("triangle-alert")}${escapeHtml(x.error)}</div>`;
   return html;
 }
 
@@ -183,7 +183,7 @@ function resultHtml(r) {
   if (r.showOriginal && x.text) html += `<div class="orig">${escapeHtml(x.text)}</div>`;
   if (x.translated) html += escapeHtml(x.translated);
   else if (x.text && !x.error) html += escapeHtml(x.text);
-  if (x.error) html += `<div class="err">⚠ ${escapeHtml(x.error)}</div>`;
+  if (x.error) html += `<div class="err">${window.Icons.svg("triangle-alert")}${escapeHtml(x.error)}</div>`;
   if (!html && x.lastRun) html = `<div class="empty">（沒有辨識到文字）</div>`;
   return html;
 }
@@ -242,12 +242,12 @@ function render() {
     const label = document.createElement("div");
     label.className = "label";
     label.dataset.id = r.id;
-    label.innerHTML = `<span class="grip">⠿</span><span class="${dotClass(r)}"></span>` +
+    label.innerHTML = `<span class="grip">${window.Icons.svg("grip-vertical")}</span><span class="${dotClass(r)}"></span>` +
       `<span class="num">${pad(i)}</span><span class="nm">${escapeHtml(r.name)}</span>`;
     // 鎖定模式才顯示的「解鎖」按鈕：回到編輯模式
     const unlock = document.createElement("button");
     unlock.className = "unlock";
-    unlock.textContent = "解鎖";
+    unlock.innerHTML = window.Icons.svg("lock-open") + "解鎖";
     unlock.addEventListener("pointerdown", (e) => e.stopPropagation());
     unlock.addEventListener("click", () => invoke("overlay_show", { edit: true }));
     label.appendChild(unlock);

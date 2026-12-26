@@ -22,7 +22,7 @@ plugin({
   name: "打招呼",               // 必填：最多 30 字
   version: "1.0.0",
   description: "示範用的插件",
-  icon: "👋",                   // emoji 或 1~2 個字
+  icon: "puzzle",               // 內建圖示名稱（src/icons.js 裡的 Lucide 圖示），或 emoji、1~2 個字
   color: "#8b5cf6",            // 圖示底色（#RRGGBB）
   permissions: [],             // 需要的權限，見下表
 
