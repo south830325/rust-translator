@@ -3,7 +3,7 @@
 import re, sys
 from pathlib import Path
 
-NAMES = """languages scan-text lock lock-open eye eye-off refresh-cw puzzle user-round keyboard settings power
+NAMES = """scan-text lock lock-open eye eye-off refresh-cw puzzle user-round keyboard settings power
 sliders-horizontal volume-2 book-open pin copy arrow-left-right pencil x check triangle-alert bug grip-vertical
 clipboard target sticky-note palette message-square-quote log-in panel-right droplet maximize-2""".split()
 src = Path(sys.argv[1])

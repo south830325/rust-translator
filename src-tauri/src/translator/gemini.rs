@@ -3,7 +3,7 @@
 
 use super::{
     api_error, http, openai::system_prompt, EngineConfig, TranslateError, TranslateResult,
-    TranslateStyle, Translator,
+    TranslateStyle, Translator, TRUNCATED,
 };
 use async_trait::async_trait;
 use serde::Deserialize;
@@ -87,6 +87,9 @@ fn extract(resp: Resp) -> Result<String, TranslateError> {
         .into_iter()
         .next()
         .ok_or_else(|| TranslateError::Api("Gemini 沒有回傳內容".into()))?;
+    if c.finish_reason.as_deref() == Some("MAX_TOKENS") {
+        return Err(TranslateError::Api(TRUNCATED.into()));
+    }
     let text: String = c
         .content
         .map(|c| {
@@ -103,7 +106,6 @@ fn extract(resp: Resp) -> Result<String, TranslateError> {
             Some("SAFETY") | Some("PROHIBITED_CONTENT") | Some("BLOCKLIST") => {
                 "Gemini 因安全過濾沒有翻譯這段內容".into()
             }
-            Some("MAX_TOKENS") => "Gemini 回應被截斷（內容太長）".into(),
             Some(r) => format!("Gemini 沒有回傳譯文（{r}）"),
             None => "Gemini 沒有回傳譯文".into(),
         }));
@@ -287,5 +289,11 @@ mod tests {
                 "They nerfed my main again"
             );
         });
+    }
+
+    #[test]
+    fn truncated_reply_is_an_error() {
+        let r = serde_json::from_str(r#"{"candidates":[{"content":{"parts":[{"text":"半句"}]},"finishReason":"MAX_TOKENS"}]}"#).unwrap();
+        assert!(extract(r).unwrap_err().to_string().contains("截斷"));
     }
 }

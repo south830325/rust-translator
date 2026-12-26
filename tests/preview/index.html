@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mask Translator 互動預覽</title>
+<meta name="claude:search" content="桌面翻譯軟件的互動預覽：模擬的桌面上有翻譯主視窗、右側懸浮 Dock 控制台，以及可拉出半透明工作區域、自動辨識畫面文字並翻譯的遮罩。可以直接操作介面、拖曳區域、調整顏色透明度與刷新頻率。外觀像深色遊戲畫面上的 macOS 風格 Dock 與翻譯工具。" />
+<style>
+/* VOICE: 實際產品的試玩沙盒，安靜、不搶戲
+   IDEA: 一台桌面電腦的螢幕，遊戲正在跑，翻譯工具疊在上面
+   PICTURE: 整個畫面就是那個桌面：夜晚的遊戲場景 + 三個真實視窗
+   COLOUR and TYPE: 遊戲用深藍夜色與暖金對話框；外框只用一條細的說明列
+   LAYOUT: 頂部 36px 說明列，下面全部是桌面 */
+:root { color-scheme: dark; }
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1020; color: #e8eaf2;
+  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+
+<style>
+#bar { height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 14px;
+  background: #0b1020; border-bottom: 1px solid rgba(255,255,255,.08); font-size: 13px; white-space: nowrap; overflow: hidden; }
+#bar b { font-weight: 650; }
+#bar .muted { color: #94a3b8; overflow: hidden; text-overflow: ellipsis; }
+#bar .pill { padding: 2px 9px; border-radius: 99px; font-size: 12px; background: rgba(34,211,238,.12); color: #67e8f9; flex: none; }
+#bar .pill.off { background: rgba(251,191,36,.12); color: #fcd34d; }
+</style>
+<div id="bar">
+  <img src="app/logo.svg" width="20" height="20" alt="" /><b>Mask Translator 互動預覽</b>
+  <span class="pill" id="aiPill">翻譯：準備中</span>
+  <span class="muted">介面是實際程式碼；螢幕辨識改為讀取下方模擬遊戲畫面的文字。試試點右側 Dock 的鎖頭，再把滑鼠移到畫面邊緣。</span>
+</div>
+
+<style>
+#desk { position: absolute; top: 36px; left: 0; right: 0; bottom: 0; overflow: hidden;
+  background: linear-gradient(#141c3d 0%, #1d2d55 45%, #233b4a 62%, #10201d 62.2%, #0d1a18 100%); }
+#stars { position: absolute; inset: 0 0 40% 0; background-image:
+  radial-gradient(1.4px 1.4px at 12% 18%, #fff 60%, transparent), radial-gradient(1px 1px at 28% 40%, #dbe4ff 60%, transparent),
+  radial-gradient(1.2px 1.2px at 47% 12%, #fff 60%, transparent), radial-gradient(1px 1px at 63% 33%, #c7d2fe 60%, transparent),
+  radial-gradient(1.5px 1.5px at 78% 9%, #fff 60%, transparent), radial-gradient(1px 1px at 88% 44%, #e0e7ff 60%, transparent),
+  radial-gradient(1px 1px at 6% 52%, #fff 60%, transparent), radial-gradient(1.3px 1.3px at 37% 58%, #e0e7ff 60%, transparent); }
+#moon { position: absolute; left: 14%; top: 9%; width: 70px; height: 70px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff7d6, #f3d98b 60%, #c9a85a); box-shadow: 0 0 60px rgba(255,226,150,.45); }
+#hills { position: absolute; left: 0; bottom: 37%; width: 100%; height: 30%; }
+#lighthouse { position: absolute; right: 26%; bottom: 37.5%; width: 26px; height: 120px;
+  background: repeating-linear-gradient(#e5e7eb 0 20px, #dc2626 20px 40px); clip-path: polygon(25% 0, 75% 0, 100% 100%, 0 100%); }
+#lighthouse::before { content: ""; position: absolute; left: 50%; top: -14px; width: 260px; height: 40px; transform: translateX(-100%);
+  background: linear-gradient(270deg, rgba(255,240,180,.55), transparent); clip-path: polygon(100% 40%, 0 0, 0 100%, 100% 60%); }
+
+.gbox { position: absolute; background: rgba(9, 12, 22, .88); border: 2px solid #c8a24f; border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.5); padding: 14px 22px; color: #f5f5f5; }
+.gbox .gtext { display: block; }
+#dialog { left: 8%; right: 140px; bottom: 4%; min-height: 128px; }
+#dialog .who { color: #f0c86e; font-size: 17px; margin-bottom: 4px; }
+#dialog .line { font-size: clamp(16px, 2.1vw, 24px); line-height: 1.5; }
+#quest { right: 140px; top: 5%; width: min(330px, 40vw); padding: 10px 16px; border-color: rgba(200,162,79,.5); }
+#quest .qt { color: #f0c86e; font-size: 13px; letter-spacing: .5px; }
+#quest .qd { font-size: 17px; }
+#sign { left: 46%; bottom: 40%; padding: 6px 12px; border-radius: 6px; background: #5b3a1e; border: 2px solid #3b240f;
+  color: #fde9c8; font-size: 16px; transform: rotate(-2deg); }
+</style>
+<div id="desk">
+  <div id="stars"></div>
+  <div id="moon"></div>
+  <svg id="hills" viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 300 L0 170 L90 90 L170 160 L260 60 L360 150 L450 80 L540 170 L640 70 L740 160 L830 100 L920 170 L1000 120 L1000 300Z" fill="#14302c"/>
+    <path d="M0 300 L0 220 L120 150 L230 230 L340 160 L470 240 L600 170 L720 240 L850 180 L1000 240 L1000 300Z" fill="#0f2421"/>
+  </svg>
+  <div id="lighthouse"></div>
+
+  <!-- 模擬遊戲畫面上的文字：預覽中的「螢幕辨識」會讀取這些 .gtext -->
+  <div class="gbox" id="quest">
+    <span class="gtext qt">QUEST</span>
+    <span class="gtext qd">Find the lighthouse at sunset</span>
+  </div>
+  <div class="gbox" id="sign"><span class="gtext">灯台まであと 200m</span></div>
+  <div class="gbox" id="dialog">
+    <span class="gtext who">Elder Mira</span>
+    <span class="gtext line">The ancient key is hidden beneath the old bridge.</span>
+    <span class="gtext line">Bring it back before the moon rises.</span>
+  </div>
+</div>
+
+<style>
+/* 三個「視窗」 */
+#mainWin { position: absolute; z-index: 10; left: 24px; top: 52px; border-radius: 10px; overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.08); background: #f6f7f9; }
+#mainWin[hidden] { display: none; }
+#mainTitle { height: 32px; display: flex; align-items: center; justify-content: space-between; padding: 0 6px 0 12px;
+  background: #e9ebef; color: #333; font-size: 12.5px; cursor: grab; }
+#mainTitle:active { cursor: grabbing; }
+#mainClose { width: 40px; height: 26px; border: 0; background: transparent; font-size: 16px; color: #333; cursor: pointer; border-radius: 6px; }
+#mainClose:hover { background: #e81123; color: #fff; }
+#mainFrame { display: block; border: 0; background: #f6f7f9; }
+#overlayFrame { position: absolute; z-index: 20; inset: 36px 0 0 0; width: 100%; height: calc(100% - 36px);
+  border: 0; background: transparent; display: none; pointer-events: none; }
+#dockFrame { position: absolute; z-index: 30; right: 0; border: 0; background: transparent; pointer-events: none; }
+/* 子頁面沒有宣告深色模式；外層若是 dark，瀏覽器會把 iframe 畫成不透明白底，所以讓兩邊一致 */
+#overlayFrame, #dockFrame, #mainFrame { color-scheme: light; }
+#toast { position: fixed; z-index: 50; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 9px 16px;
+  border-radius: 9px; background: rgba(15,18,32,.95); border: 1px solid rgba(160,180,255,.25); font-size: 13px; }
+#toast[hidden] { display: none; }
+</style>
+<div id="mainWin">
+  <div id="mainTitle"><span>Mask Translator</span><button id="mainClose" title="關閉（只會隱藏，從 Dock 最上面的 LOGO 再打開）">✕</button></div>
+  <iframe id="mainFrame" title="翻譯主視窗"></iframe>
+</div>
+<iframe id="overlayFrame" title="工作區域遮罩"></iframe>
+<iframe id="dockFrame" title="右側 Dock"></iframe>
+<div id="toast" hidden></div>
+
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const desk = $("desk"), mainWin = $("mainWin"), mainFrame = $("mainFrame");
+const overlayFrame = $("overlayFrame"), dockFrame = $("dockFrame");
+
+// ---------- 共用的 localStorage（不可用時改用記憶體）----------
+const mem = new Map();
+const memStorage = {
+  getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+  setItem: (k, v) => mem.set(k, String(v)),
+  removeItem: (k) => mem.delete(k),
+  clear: () => mem.clear(),
+  key: (i) => [...mem.keys()][i] ?? null,
+  get length() { return mem.size; },
+};
+let store = memStorage;
+try { localStorage.setItem("__t", "1"); localStorage.removeItem("__t"); store = localStorage; } catch (e) {}
+
+// ---------- 翻譯：優先請 Claude 翻譯，不可用時用示範字典 ----------
+let sample = null;
+const pill = $("aiPill");
+function setPill(text, ok) { pill.textContent = text; pill.classList.toggle("off", !ok); }
+setPill("翻譯：示範字典", false);
+if (window.claude?.use) {
+  claude.use("sample").then((s) => { sample = s; if (s) setPill("翻譯：由 Claude 即時翻譯", true); }).catch(() => {});
+}
+
+const LANG = { auto: "the source language (detect it)", en: "English", "zh-TW": "Traditional Chinese (Taiwan)", "zh-CN": "Simplified Chinese",
+  ja: "Japanese", ko: "Korean", fr: "French", de: "German", es: "Spanish" };
+const DEMO = { // 沒有 Claude 時的示範翻譯（只收錄模擬畫面上的句子，翻成繁體中文）
+  "quest": "任務", "find the lighthouse at sunset": "在日落時找到燈塔",
+  "elder mira": "米拉長老", "the ancient key is hidden beneath the old bridge.": "古老的鑰匙藏在舊橋底下。",
+  "bring it back before the moon rises.": "在月亮升起之前把它帶回來。", "灯台まであと 200m": "距離燈塔還有 200 公尺",
+};
+const cache = new Map();
+const ENGINE_NAMES = {};
+
+// 和 Rust 的 TranslateStyle::instructions 相同：指示 + 這段文字裡有出現的詞庫
+function containsTerm(text, term) {
+  if (!/^[\x00-\x7f]*$/.test(term)) return text.includes(term);
+  const w = (c) => !!c && /[a-z0-9]/i.test(c);
+  const whole = term.length <= 2;
+  for (let i = text.indexOf(term); i >= 0; i = text.indexOf(term, i + 1)) {
+    const startOk = !(w(text[i - 1]) && w(term[0]));
+    const endOk = !whole || !(w(text[i + term.length]) && w(term[term.length - 1]));
+    if (startOk && endOk) return true;
+  }
+  return false;
+}
+function styleInstructions(style, text) {
+  if (!style) return "";
+  const lower = text.toLowerCase();
+  const terms = (style.glossary || []).filter(([a, b]) => a && b && containsTerm(lower, a.toLowerCase())).slice(0, 60);
+  let out = style.prompt?.trim() ? "Additional style instructions from the user:\n" + style.prompt.trim() : "";
+  if (terms.length) out += (out ? "\n\n" : "") + "Glossary of slang / jargon found in this text. Prefer these renderings, adapting them naturally to the sentence:\n" + terms.map(([a, b]) => `- ${a} → ${b}`).join("\n");
+  return out;
+}
+
+async function translate(req) {
+  const extra = styleInstructions(req.style, req.text);
+  const key = [req.text, req.source, req.target, extra].join("|");
+  if (cache.has(key)) return cache.get(key);
+  let text;
+  if (sample) {
+    const prompt = `You are a translation engine inside a desktop translator app.
+Translate the text between <text> tags from ${LANG[req.source] || req.source} into ${LANG[req.target] || req.target}.
+Keep line breaks. Output ONLY the translation, no quotes, no notes.${extra ? "\n\n" + extra + "\n\nWhatever the style, still output ONLY the translation, keeping the same number of lines as the input." : ""}
+<text>
+${req.text}
+</text>`;
+    try {
+      const r = await sample(prompt, { modelTier: "quick" });
+      text = r.text.trim();
+    } catch (e) {
+      if (e?.code === "not_granted") { sample = null; setPill("翻譯：示範字典", false); }
+      else throw (e?.message || "翻譯失敗，請稍後再試");
+    }
+  }
+  if (text === undefined) {
+    const lines = req.text.split("\n").map((l) => l.trim()).filter(Boolean);
+    const known = lines.map((l) => DEMO[l.toLowerCase()] ?? DEMO[l]);
+    if (req.target !== "zh-TW" || known.some((k) => !k)) {
+      throw "預覽模式：目前沒有啟用 Claude 翻譯，只能示範畫面上的句子翻成繁體中文";
+    }
+    text = known.join("\n");
+  }
+  const res = { text, engine: (ENGINE_NAMES[req.engine] || req.engine) + (extra ? " · 風格" : "") + "（預覽）", detectedSource: null };
+  cache.set(key, res);
+  return res;
+}
+
+// ---------- 模擬的螢幕辨識：讀取區域範圍內的遊戲文字 ----------
+function ocr(req) {
+  const o = overlayFrame.getBoundingClientRect();
+  const kx = o.width / req.viewW, ky = o.height / req.viewH;
+  const R = { l: o.left + req.x * kx, t: o.top + req.y * ky, r: o.left + (req.x + req.w) * kx, b: o.top + (req.y + req.h) * ky };
+  const RW = R.r - R.l, RH = R.b - R.t;
+  const toHex = (css) => {
+    const m = css.match(/\d+(\.\d+)?/g) || [0, 0, 0];
+    return "#" + m.slice(0, 3).map((v) => Math.round(+v).toString(16).padStart(2, "0")).join("");
+  };
+  const lines = [];
+  for (const el of desk.querySelectorAll(".gtext")) {
+    // 用 Range 量出文字本身的範圍（不含整行的空白），模擬 OCR 的文字框；
+    // 判斷是否在區域內也用文字本身，不用整個元素（對話框的元素常常比區域寬）
+    const range = document.createRange(); range.selectNodeContents(el);
+    const t = range.getBoundingClientRect();
+    const cy = t.top + t.height / 2;
+    const ix = Math.min(R.r, t.right) - Math.max(R.l, t.left);
+    if (t.width > 0 && cy > R.t && cy < R.b && ix > t.width * 0.6) {
+      lines.push({
+        text: el.textContent.trim(),
+        x: (t.left - R.l) / RW, y: (t.top - R.t) / RH, w: t.width / RW, h: t.height / RH,
+        bg: toHex(getComputedStyle(el.closest(".gbox")).backgroundColor),
+        fg: toHex(getComputedStyle(el).color),
+      });
+    }
+  }
+  lines.sort((a, b) => a.y - b.y);
+  return { text: lines.map((l) => l.text).join("\n"), lines };
+}
+
+// ---------- 事件與指令（對應 Rust 那一邊）----------
+const listeners = [];
+function broadcast(name, payload, target) {
+  for (const l of listeners) {
+    if (l.name === name && (!target || l.label === target)) {
+      try { l.cb({ event: name, payload }); } catch (e) { console.error(e); }
+    }
+  }
+}
+
+// 預覽模擬：一台已裝繁中、英文，但還沒裝日文辨識的 Windows
+const OCR_LANGS = [
+  // 預覽：模擬 Windows 只裝了英文和日文的語言套件；7 種預設語言都有內建 Tesseract（bundled）
+  { code: "zh-TW", name: "繁體中文", installed: false, essential: true, bundled: true },
+  { code: "zh-CN", name: "簡體中文", installed: false, essential: true, bundled: true },
+  { code: "en", name: "英文", installed: true, essential: true, bundled: true },
+  { code: "ja", name: "日文", installed: true, essential: true, bundled: true },
+  { code: "de", name: "德文", installed: false, essential: true, bundled: true },
+  { code: "fr", name: "法文", installed: false, essential: true, bundled: true },
+  { code: "es", name: "西班牙文", installed: false, essential: true, bundled: true },
+  { code: "ko", name: "韓文", installed: false, essential: false, bundled: false },
+];
+let overlayMode = "hidden";
+let hitRects = [];
+let ovRegions = [], ovInteractive = [], ovHover = null, ovInter = null;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function setOverlay(mode) {
+  overlayMode = mode;
+  ovHover = null; ovInter = null; ovEdge = null;
+  overlayFrame.style.display = mode === "hidden" ? "none" : "block";
+  overlayFrame.style.pointerEvents = mode === "edit" ? "auto" : "none";
+  if (mode === "edit") overlayFrame.focus();
+  broadcast("overlay-mode", mode);
+}
+
+let toastTimer;
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), 2600);
+}
+
+const ENGINES = [
+  { id: "google_free", name: "Google 翻譯（免費）", note: "預覽中所有引擎都改由 Claude 代為翻譯；實際程式會呼叫 Google 翻譯。", fields: [] },
+  { id: "google_cloud", name: "Google Cloud Translation", note: "Google 官方付費 API。預覽中不需要填 Key。", fields: [{ key: "apiKey", label: "API Key", placeholder: "AIza...", secret: true, required: false }] },
+  { id: "deepl", name: "DeepL", note: "到 deepl.com 申請 API Key。預覽中不需要填 Key。", fields: [{ key: "apiKey", label: "API Key", placeholder: "xxxx-xxxx:fx", secret: true, required: false }] },
+  { id: "microsoft", name: "Microsoft Translator", note: "Azure Translator。預覽中不需要填 Key。", fields: [{ key: "apiKey", label: "API Key", placeholder: "Azure Translator 金鑰", secret: true, required: false }, { key: "region", label: "區域", placeholder: "eastasia", secret: false, required: false }] },
+  { id: "openai", name: "AI 翻譯（OpenAI 相容）", note: "OpenAI、DeepSeek、Ollama 等。預覽中不需要填設定。", fields: [{ key: "baseUrl", label: "API 網址", placeholder: "https://api.openai.com/v1", secret: false, required: false }, { key: "apiKey", label: "API Key", placeholder: "sk-...", secret: true, required: false }, { key: "model", label: "模型", placeholder: "例如 gpt-4o-mini", secret: false, required: false }] },
+  { id: "offline", name: "離線翻譯（本機）", note: "在自己的電腦上翻譯，不用網路、不用金鑰、文字不會送出去（Mozilla Firefox 翻譯的同一套引擎和模型）。第一次翻譯某個語言組合時會自動下載模型（每組約 17–44 MB），之後就能離線使用。中日韓等語言會經由英文中轉。預覽中會模擬下載過程。", fields: [] },
+  { id: "gemini", name: "Google Gemini", note: "Google 的 AI 模型。到 Google AI Studio 建立 API Key（有免費額度）；模型留空會用 gemini-3.8-flash。俚語模式也會套用。預覽中不需要填 Key。", fields: [{ key: "apiKey", label: "API Key", placeholder: "AIza...", secret: true, required: false }, { key: "model", label: "模型", placeholder: "留空 = gemini-3.8-flash", secret: false, required: false }] },
+  { id: "claude", name: "Claude（Anthropic）", note: "Anthropic 的 AI 模型。模型留空會用 claude-haiku-5-5。俚語模式也會套用。預覽中不需要填。", fields: [{ key: "apiKey", label: "API Key", placeholder: "sk-ant-...", secret: true, required: false }, { key: "model", label: "模型", placeholder: "留空 = claude-haiku-5-5", secret: false, required: false }] },
+  { id: "baidu", name: "百度翻譯", note: "到百度翻譯開放平台取得 APP ID 和密鑰。預覽中不需要填。", fields: [{ key: "apiKey", label: "APP ID", placeholder: "", secret: false, required: false }, { key: "apiSecret", label: "密鑰", placeholder: "", secret: true, required: false }] },
+  { id: "youdao", name: "有道翻譯（有道智雲）", note: "到有道智雲建立應用並綁定文本翻譯。預覽中不需要填。", fields: [{ key: "apiKey", label: "應用 ID", placeholder: "", secret: false, required: false }, { key: "apiSecret", label: "應用密鑰", placeholder: "", secret: true, required: false }] },
+  { id: "papago", name: "Papago（NAVER）", note: "韓文翻譯特別好。NAVER Cloud Platform 的 Client ID / Secret。預覽中不需要填。", fields: [{ key: "apiKey", label: "Client ID", placeholder: "", secret: false, required: false }, { key: "apiSecret", label: "Client Secret", placeholder: "", secret: true, required: false }] },
+  { id: "caiyun", name: "彩雲小譯", note: "中日英翻譯很順。彩雲科技開放平台的小譯 Token。預覽中不需要填。", fields: [{ key: "apiKey", label: "Token", placeholder: "", secret: true, required: false }] },
+  { id: "tencent", name: "騰訊翻譯（騰訊雲）", note: "騰訊雲機器翻譯的 SecretId / SecretKey。預覽中不需要填。", fields: [{ key: "apiKey", label: "SecretId", placeholder: "AKID...", secret: false, required: false }, { key: "apiSecret", label: "SecretKey", placeholder: "", secret: true, required: false }, { key: "region", label: "地域", placeholder: "留空 = ap-guangzhou", secret: false, required: false }] },
+  { id: "volcengine", name: "火山翻譯（字節跳動）", note: "火山引擎機器翻譯的 Access Key。預覽中不需要填。", fields: [{ key: "apiKey", label: "Access Key ID", placeholder: "AKLT...", secret: false, required: false }, { key: "apiSecret", label: "Secret Access Key", placeholder: "", secret: true, required: false }] },
+  { id: "libre", name: "LibreTranslate", note: "開源、可自架。預覽中不需要填設定。", fields: [{ key: "baseUrl", label: "伺服器網址", placeholder: "http://localhost:5000", secret: false, required: false }] },
+  { id: "mymemory", name: "MyMemory（免費）", note: "免金鑰，每日有字數上限。", fields: [] },
+];
+ENGINES.forEach((e) => (ENGINE_NAMES[e.id] = e.name));
+
+
+// ---- 日文工具（預覽：只認得幾個示範詞；實際程式用 Windows 日文分析器 + 完整 JMdict）----
+const JP_YOMI = { "灯台": "とうだい", "日本語": "にほんご", "勉強": "べんきょう", "食": "た", "今日": "きょう", "天気": "てんき", "本当": "ほんとう", "私": "わたし", "毎日": "まいにち", "学校": "がっこう", "行": "い", "友達": "ともだち", "映画": "えいが", "見": "み", "冒険": "ぼうけん", "始": "はじ", "世界": "せかい", "村": "むら", "話": "はな" };
+const JP_DICT = [
+  { word: "食べる", reading: "たべる", pos: "一段動詞、他動詞", gloss: ["to eat", "to live on (e.g. a salary); to subsist on"], keys: ["食べ"] },
+  { word: "勉強", reading: "べんきょう", pos: "名詞、する動詞", gloss: ["study", "diligence; working hard"], keys: ["勉強"] },
+  { word: "日本語", reading: "にほんご", pos: "名詞", gloss: ["Japanese (language)"], keys: ["日本語"] },
+  { word: "今日", reading: "きょう", pos: "名詞、副詞", gloss: ["today; this day"], keys: ["今日"] },
+  { word: "天気", reading: "てんき", pos: "名詞", gloss: ["weather", "fair weather; fine weather"], keys: ["天気"] },
+  { word: "行く", reading: "いく", pos: "五段動詞、自動詞", gloss: ["to go; to move (towards)", "to proceed; to take place"], keys: ["行"] },
+  { word: "冒険", reading: "ぼうけん", pos: "名詞、する動詞", gloss: ["adventure; venture"], keys: ["冒険"] },
+  { word: "始まる", reading: "はじまる", pos: "五段動詞、自動詞", gloss: ["to begin; to start; to commence"], keys: ["始ま"] },
+];
+let jpDictInstalled = false;
+function jpMockFurigana(text) {
+  const out = [];
+  let i = 0;
+  const keys = Object.keys(JP_YOMI).sort((a, b) => b.length - a.length);
+  while (i < text.length) {
+    const k = keys.find((k) => text.startsWith(k, i));
+    if (k) {
+      let j = i + k.length, okuri = "";
+      while (j < text.length && /[\u3041-\u3093]/.test(text[j]) && okuri.length < 3 && !"はがをにでともへのよね".includes(text[j])) okuri += text[j++];
+      out.push({ text: k + okuri, parts: [{ t: k, r: JP_YOMI[k] }].concat(okuri ? [{ t: okuri, r: "" }] : []) });
+      i = j;
+    } else {
+      out.push({ text: text[i], parts: [{ t: text[i], r: "" }] });
+      i++;
+    }
+  }
+  return out;
+}
+
+async function invoke(label, cmd, args = {}) {
+  __PREVIEW__.calls.push(cmd);
+  switch (cmd) {
+    case "list_engines": return ENGINES;
+    case "secret_set": return null; // 預覽：不保存金鑰內容
+    case "secrets_export": return {};
+    case "offline_updates": return 0;
+    case "offline_update": return null;
+    case "jp_furigana": return jpMockFurigana(args.text);
+    case "dict_status": return { installed: jpDictInstalled, bytes: jpDictInstalled ? 24e6 : 0 };
+    case "dict_delete": jpDictInstalled = false; return null;
+    case "dict_install": {
+      const total = 10.4e6;
+      for (let d = 0; d <= total; d += 1.3e6) { broadcast("dict-progress", { done: d, total, phase: "download", message: "" }); await sleep(180); }
+      broadcast("dict-progress", { done: 0, total: 0, phase: "build", message: "" }); await sleep(900);
+      jpDictInstalled = true;
+      return 213742;
+    }
+    case "dict_lookup": {
+      if (!jpDictInstalled) throw "NO_DICT";
+      const t = args.text;
+      const e = JP_DICT.find((d) => d.keys.some((k) => t.startsWith(k)));
+      if (!e) return [];
+      const k = e.keys.find((k) => t.startsWith(k));
+      let m = t.slice(0, k.length);
+      const rest = t.slice(k.length);
+      const tails = ["なかった", "ました", "ている", "ています", "った", "った", "る", "ます", "した", "して", "く", "ない"];
+      const tail = tails.find((x) => rest.startsWith(x)) || "";
+      m += tail;
+      const infl = { "なかった": "否定 · 過去", "ました": "禮貌 · 過去", "ている": "進行", "ています": "進行 · 禮貌", "った": "過去", "ない": "否定", "した": "過去", "して": "て形", "ます": "禮貌" }[tail] || "";
+      return [{ word: e.word, reading: e.reading, forms: [], common: true, matched: m, inflection: m === e.word ? "" : infl, senses: e.gloss.map((g) => ({ pos: e.pos, gloss: g })) }];
+    }
+    case "tts_voices": case "tts_speak": throw "這個系統沒有 Windows 語音合成，改用瀏覽器內建語音";
+    case "translate": {
+      const t = (args.req.text || "").trim();
+      if (!t) throw "請輸入要翻譯的文字";
+      if (args.req.source !== "auto" && args.req.source === args.req.target) throw "來源語言和目標語言相同";
+      if (args.req.engine === "offline") await offlineEnsure(args.req.source === "auto" ? offlineGuess(t) : args.req.source, args.req.target);
+      return translate({ ...args.req, text: t });
+    }
+    case "offline_list": return offlineStore().map((k) => ({ key: k, label: OFF_LABEL(k), bytes: OFF_SIZE(k), files: {} }));
+    case "offline_delete": offlineSave(offlineStore().filter((k) => k !== args.key)); return null;
+    case "offline_plan": {
+      if (args.source === "auto") return { route: [], downloadBytes: 0 };
+      const keys = offlineRoute(args.source, args.target);
+      const have = offlineStore();
+      return { route: keys.map(OFF_LABEL), downloadBytes: [...keys, "engine"].filter((k) => !have.includes(k)).reduce((a, k) => a + OFF_SIZE(k), 0) };
+    }
+    case "overlay_show": setOverlay(args.edit ? "edit" : "locked"); return null;
+    case "overlay_hide": setOverlay("hidden"); return null;
+    case "list_ocr_engines": return [{ id: "windows", name: "Windows 內建 OCR" }, { id: "tesseract", name: "Tesseract" }];
+    case "capture_excludes_overlay": return true;
+    case "glass_capture": return Promise.all(args.req.rects.map((r) => sceneThumb(r)));
+    case "capture_probe": return [0, 0, 0]; // 預覽中遮罩不會被「擷取」到
+    case "ocr_region": {
+      await sleep(120); broadcast("ocr-captured", null, "overlay");
+      // 模擬 Windows 內建 OCR：沒安裝的語言會失敗
+      const l = OCR_LANGS.find((x) => x.code === args.req.lang);
+      if (args.req.engine === "windows" && l && !l.installed && !l.bundled) throw `未安裝「${l.name}」文字辨識：請在主視窗按「安裝缺少的語言」`;
+      return ocr(args.req);
+    }
+    case "ocr_language_status": return OCR_LANGS.map((l) => ({ ...l }));
+    case "ocr_install_languages": {
+      await sleep(1800); // 模擬下載安裝
+      for (const l of OCR_LANGS) if (args.codes.includes(l.code)) l.installed = true;
+      broadcast("ocr-langs-changed", null);
+      return OCR_LANGS.map((l) => ({ ...l }));
+    }
+    case "dock_set_hit_rects": hitRects = args.rects || []; return null;
+    case "overlay_set_hit": ovRegions = args.regions || []; ovInteractive = args.interactive || []; return null;
+    case "main_show": mainWin.hidden = false; return null;
+    case "shortcuts_apply": hotkeys = new Map(args.bindings.filter((b) => b.keys).map((b) => [b.keys, b.action])); return args.bindings.filter((b) => b.keys).map((b) => ({ action: b.action, ok: true, error: null }));
+    case "shortcuts_suspend": hotkeys = new Map(); return null;
+    // 錯誤回報：預覽中記錄在這個頁面；「送到 GitHub」只顯示網址，不會真的開
+    case "report_log": previewLog.push(`${new Date().toLocaleTimeString()} [${args.level.toUpperCase()}] ${args.source}: ${args.message}`); if (previewLog.length > 300) previewLog.shift(); return null;
+    case "report_redact": return args.text.replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "[email 已移除]").replace(/\b(sk-|AIza|ghp_)[\w-]{8,}/g, "[金鑰已移除]");
+    case "report_info": return { version: "v0.1.0 預覽版", os: navigator.platform + "（瀏覽器預覽）", log: previewLog.slice(-60), logFile: null };
+    case "report_open_github": window.lastIssue = args; toast("預覽：實際程式會開瀏覽器到 GitHub 新 Issue（已填好內容）"); return null;
+    case "report_save": window.lastSaved = args.text; toast("預覽：實際程式會存到「下載」資料夾"); return "C:\\Users\\[使用者]\\Downloads\\Mask Translator 錯誤報告.txt";
+    // 帳戶：預覽中模擬登入，「雲端」就是這個頁面裡的一個變數
+    case "account_providers": return [{ id: "google", name: "Google", builtin: true }, { id: "microsoft", name: "Microsoft", builtin: true }];
+    case "account_login":
+      await sleep(1200);
+      mockAccount = { provider: args.provider, email: args.provider === "google" ? "demo.user@gmail.com" : "demo.user@outlook.com", name: "示範使用者" };
+      toast("預覽：模擬登入（實際程式會開瀏覽器登入 " + (args.provider === "google" ? "Google" : "Microsoft") + "）");
+      return mockAccount;
+    case "account_status": return mockAccount && mockAccount.provider === args.provider ? mockAccount : null;
+    case "account_logout": mockAccount = null; return null;
+    case "cloud_upload": await sleep(500); window.mockCloud = args.data; try { localStorage.setItem("__previewCloud", args.data); } catch (e) {} return null;
+    case "cloud_download": await sleep(500); return window.mockCloud;
+    case "main_set_on_top": return null;
+    // 插件用的剪貼簿：預覽頁面不允許讀取剪貼簿，寫入盡量嘗試
+    case "plugin:clipboard-manager|read_text": throw "預覽中無法讀取剪貼簿，請直接把文字貼到原文欄";
+    case "plugin:clipboard-manager|write_text":
+      try { await navigator.clipboard.writeText(args.text); return null; }
+      catch (e) { throw "預覽中無法寫入剪貼簿"; } // 預覽中沒有其他程式，置頂開關只改變按鈕狀態
+    case "app_exit": toast("預覽中無法結束程式；實際程式按兩下這裡就會關閉"); return null;
+    default: throw `預覽不支援的指令：${cmd}`;
+  }
+}
+
+window.__PREVIEW__ = { calls: [], 
+  storage: memStorage,
+  tauriFor(win, label) {
+    return {
+      core: { invoke: (cmd, args) => invoke(label, cmd, args) },
+      event: {
+        listen: (name, cb) => { listeners.push({ label, name, cb }); return Promise.resolve(() => {}); },
+        emit: (name, payload) => { broadcast(name, payload); return Promise.resolve(); },
+      },
+    };
+  },
+};
+
+// ---------- Dock 的點擊穿透（模擬 Rust 的滑鼠偵測）----------
+let dockInside = null;
+function checkDock(clientX, clientY) {
+  const d = dockFrame.getBoundingClientRect();
+  const x = clientX - d.left, y = clientY - d.top;
+  const inside = hitRects.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+  if (inside !== dockInside) {
+    dockInside = inside;
+    dockFrame.style.pointerEvents = inside ? "auto" : "none";
+    broadcast("dock-pointer", inside, "dock");
+  }
+}
+// 鎖定模式的遮罩：滑鼠在哪個區域（顯示標籤）、標籤上才可以點（模擬 Rust 的 overlay::poll）
+let ovEdge = null;
+function checkOverlay(clientX, clientY) {
+  if (overlayMode === "hidden") return;
+  const o = overlayFrame.getBoundingClientRect();
+  const x = clientX - o.left, y = clientY - o.top;
+  // 滑鼠碰到「螢幕」（預覽中是下方桌面區域）邊緣 → 工作中邊框
+  const edge = x >= -1 && y >= -1 && x <= o.width + 1 && y <= o.height + 1 &&
+    (x <= 3 || y <= 3 || x >= o.width - 4 || y >= o.height - 4);
+  if (edge !== ovEdge) { ovEdge = edge; broadcast("overlay-edge", edge, "overlay"); }
+  if (overlayMode !== "locked") return;
+  const hit = [...ovRegions].reverse().find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+  const hover = hit ? hit.id : null;
+  const inter = ovInteractive.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+  if (hover !== ovHover) { ovHover = hover; broadcast("overlay-hover", hover, "overlay"); }
+  if (inter !== ovInter) { ovInter = inter; overlayFrame.style.pointerEvents = inter ? "auto" : "none"; }
+}
+function trackPointer(x, y) { checkDock(x, y); checkOverlay(x, y); }
+addEventListener("mousemove", (e) => trackPointer(e.clientX, e.clientY));
+// ---------- 模擬全域快捷鍵：在預覽頁面任何地方按下組合鍵（和 shortcuts.rs 同樣的處理）----------
+let mockAccount = null; window.mockCloud = (() => { try { return localStorage.getItem("__previewCloud"); } catch (e) { return null; } })();
+const previewLog = [];
+// ---------- 預覽的毛玻璃：用 html2canvas 把遊戲畫面畫成圖（代替真正的螢幕擷取），再裁出區域 ----------
+let sceneShot = null, sceneAt = 0, sceneLoading = null;
+function loadH2C() {
+  if (window.html2canvas) return Promise.resolve();
+  return sceneLoading ||= new Promise((ok, bad) => {
+    const sc = document.createElement("script");
+    sc.src = "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js";
+    sc.onload = ok; sc.onerror = bad;
+    document.head.appendChild(sc);
+  });
+}
+async function sceneThumb([x, y, w, h]) {
+  try {
+    await loadH2C();
+    if (!sceneShot || Date.now() - sceneAt > 1500) {
+      sceneAt = Date.now();
+      sceneShot = await html2canvas(document.getElementById("desk"), { scale: 0.25, backgroundColor: null, logging: false, ignoreElements: (el) => el.tagName === "IFRAME" });
+    }
+    const f = document.getElementById("overlayFrame").getBoundingClientRect();
+    const d = document.getElementById("desk").getBoundingClientRect();
+    const k = 0.25, c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    c.getContext("2d").drawImage(sceneShot, (f.left + x - d.left) * k, (f.top + y - d.top) * k, w * k, h * k, 0, 0, c.width, c.height);
+    return c.toDataURL("image/png");
+  } catch (e) { return null; }
+}
+// ---------- 預覽的離線翻譯：模擬「第一次使用才下載」（存在這個頁面的 localStorage）----------
+const OFF_TAG = { "zh-TW": "zh-Hant", "zh-CN": "zh-Hans" };
+const OFF_NAME = { en: "英文", "zh-Hant": "繁中", "zh-Hans": "簡中", ja: "日文", ko: "韓文", fr: "法文", de: "德文", es: "西班牙文" };
+const OFF_LABEL = (k) => k === "engine" ? "翻譯引擎" : (([s, ...t]) => `${OFF_NAME[s] || s}→${OFF_NAME[t.join("-")] || t.join("-")}`)(k.split("-"));
+const OFF_SIZE = (k) => k === "engine" ? 4960506 : /ja|zh|ko/.test(k) ? 38_500_000 : 24_000_000;
+const offlineStore = () => { try { return JSON.parse(localStorage.getItem("__previewOffline") || "[]"); } catch (e) { return []; } };
+const offlineSave = (v) => localStorage.setItem("__previewOffline", JSON.stringify(v));
+const offlineGuess = (t) => /[\u3040-\u30ff]/.test(t) ? "ja" : /[\u4e00-\u9fff]/.test(t) ? "zh-TW" : "en";
+function offlineRoute(src, tgt) {
+  const a = OFF_TAG[src] || src, b = OFF_TAG[tgt] || tgt;
+  return a === "en" || b === "en" ? [`${a}-${b}`] : [`${a}-en`, `en-${b}`];
+}
+async function offlineEnsure(src, tgt) {
+  const have = offlineStore();
+  const need = [...offlineRoute(src, tgt), "engine"].filter((k) => !have.includes(k));
+  if (!need.length) return;
+  const label = need.map(OFF_LABEL).join("、");
+  const total = need.reduce((a, k) => a + OFF_SIZE(k), 0);
+  for (let i = 1; i <= 10; i++) {
+    await sleep(220);
+    broadcast("offline-progress", { label, done: Math.round((total * i) / 10), total, phase: "download" });
+  }
+  offlineSave([...have, ...need]);
+  broadcast("offline-progress", { label, done: total, total, phase: "done" });
+}
+let hotkeys = new Map(); // "Ctrl+Alt+KeyT" → 動作
+function onHotkey(e) {
+  if (/^(Control|Alt|Shift|Meta|OS)/.test(e.code)) return;
+  const combo = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Super", e.code].filter(Boolean).join("+");
+  const action = hotkeys.get(combo);
+  if (!action) return;
+  e.preventDefault();
+  if (action === "main") mainWin.hidden = !mainWin.hidden;
+  else if (action === "clip") {
+    mainWin.hidden = false;
+    // 預覽讀不到剪貼簿：用畫面上的一句話示範
+    broadcast("translate-text", "Find the lighthouse at sunset", "main");
+    toast("預覽讀不到剪貼簿，用「Find the lighthouse at sunset」示範");
+  } else broadcast("shortcut", action, "dock");
+}
+addEventListener("keydown", onHotkey);
+
+function hookFrame(frame) {
+  frame.addEventListener("load", () => {
+    try { frame.contentWindow.addEventListener("keydown", onHotkey); } catch (e) {}
+    try {
+      frame.contentWindow.addEventListener("mousemove", (e) => {
+        const r = frame.getBoundingClientRect();
+        trackPointer(e.clientX + r.left, e.clientY + r.top);
+      });
+    } catch (e) {}
+  });
+}
+[mainFrame, overlayFrame, dockFrame].forEach(hookFrame);
+
+// ---------- 主視窗：大小、拖曳、關閉 ----------
+function sizeMain() {
+  const w = Math.max(320, Math.min(900, innerWidth - 150));
+  const h = Math.max(380, Math.min(640, innerHeight - 36 - 40 - 32));
+  mainFrame.style.width = w + "px";
+  mainFrame.style.height = h + "px";
+}
+function sizeDock() {
+  const h = Math.min(760, innerHeight - 36);
+  dockFrame.style.width = Math.min(420, innerWidth) + "px";
+  dockFrame.style.height = h + "px";
+  dockFrame.style.top = 36 + (innerHeight - 36 - h) / 2 + "px";
+}
+sizeMain(); sizeDock();
+addEventListener("resize", () => { sizeMain(); sizeDock(); });
+
+$("mainClose").addEventListener("click", () => { mainWin.hidden = true; toast("主視窗已隱藏，點右側 Dock 最上面的 LOGO 可再打開"); });
+let drag = null;
+$("mainTitle").addEventListener("pointerdown", (e) => {
+  if (e.target.id === "mainClose") return;
+  drag = { x: e.clientX - mainWin.offsetLeft, y: e.clientY - mainWin.offsetTop };
+  mainFrame.style.pointerEvents = "none";
+});
+addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  mainWin.style.left = Math.max(-200, Math.min(innerWidth - 120, e.clientX - drag.x)) + "px";
+  mainWin.style.top = Math.max(36, Math.min(innerHeight - 40, e.clientY - drag.y)) + "px";
+});
+addEventListener("pointerup", () => { drag = null; mainFrame.style.pointerEvents = ""; });
+
+// ---------- 第一次開啟：預先放好兩個對準遊戲文字的工作區域 ----------
+function seed() {
+  if (store.getItem("workAreas")) return;
+  const o = { left: 0, top: 36 };
+  const box = (id, pad, extra) => {
+    const r = $(id).getBoundingClientRect();
+    return { x: Math.round(r.left - o.left - pad), y: Math.round(r.top - o.top - pad), w: Math.round(r.width + pad * 2), h: Math.round(r.height + pad * 2), ...extra };
+  };
+  const base = { ocrLang: "follow", showOriginal: false };
+  const regions = [
+    { ...base, ...box("dialog", 0, {}), id: "demo-dialog", name: "對話框", color: "#05070d", opacity: 0.9, refresh: 2000, fontSize: 20 },
+    { ...base, ...box("quest", 0, {}), id: "demo-quest", extraH: 26, name: "任務", color: "#1d4ed8", opacity: 0.85, refresh: 5000, fontSize: 14 },
+    { ...base, ...box("sign", 6, {}), id: "demo-sign", name: "路牌", color: "#7c2d12", opacity: 0.9, refresh: -1, fontSize: 14, ocrLang: "ja" },
+  ];
+  for (const r of regions) if (r.extraH) { r.h += r.extraH; delete r.extraH; }
+  store.setItem("workAreas", JSON.stringify({
+    regions, nextName: 4, showLabels: true,
+    defaults: { color: "#3b82f6", opacity: 0.35, refresh: 0, ocrLang: "follow", fontSize: 16, showOriginal: false },
+  }));
+  if (!store.getItem("settings")) {
+    store.setItem("settings", JSON.stringify({ engine: "google_free", source: "auto", target: "zh-TW", configs: {}, ocrEngine: "windows" }));
+  }
+}
+seed();
+
+// 最後才載入三個視窗（它們會用到上面的 __PREVIEW__）
+mainFrame.src = "app/index.html";
+overlayFrame.src = "app/overlay.html";
+dockFrame.src = "app/dock.html";
+}
+</script>
+</body>
+</html>

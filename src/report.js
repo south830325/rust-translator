@@ -6,9 +6,7 @@
   const $ = (id) => document.getElementById(id);
   const TAURI = window.__TAURI__;
 
-  const read = (k) => {
-    try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; }
-  };
+  const read = (k) => window.Shared.read(k, k === "plugins" ? [] : null);
 
   // 設定摘要：只放「用了什麼」，不放金鑰、帳號、譯文內容
   function summary() {

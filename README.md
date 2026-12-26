@@ -22,8 +22,11 @@ rust-translator/
 │   ├── index.html / styles.css / main.js        # 主視窗（翻譯）
 │   ├── overlay.html / overlay.css / overlay.js  # 工作區域遮罩視窗
 │   ├── dock.html / dock.css / dock.js           # 右側懸浮 Dock 控制台
-│   └── plugins.js                               # Dock 插件系統（隔離執行、權限檢查）
-├── plugins/                  # 插件開發說明與範例插件
+│   ├── plugins.js                               # Dock 插件系統（隔離執行、權限檢查）
+│   ├── examples/                                # 範例插件
+│   └── shared.js / icons.js                     # 三個視窗共用：讀設定、圖示
+├── plugins/                  # 插件開發說明
+├── tests/                    # 介面測試（模擬後端 + Playwright）
 └── src-tauri/                # Rust 後端
     ├── Cargo.toml
     ├── tauri.conf.json       # 視窗大小、App 名稱、打包設定
@@ -69,6 +72,17 @@ rust-translator/
    cargo tauri build
    ```
 
+### 介面測試
+
+```bash
+npm install
+npm run lint
+npm test            # 需要電腦有安裝 Chrome
+npm run preview     # 在瀏覽器試用介面（模擬後端）：http://localhost:8765
+```
+
+測試直接使用 `src/` 的程式，Rust 後端用 `tests/preview/` 模擬。每次推送都會在 GitHub 自動執行。
+
 ## 插件
 
 Dock 的拼圖圖示可以安裝自訂插件（一個 `.js` 檔），擴充 Dock 的功能：從檔案安裝、貼上程式碼，或一鍵安裝範例（翻譯品質核心、剪貼簿翻譯、遮罩快速切換、便利貼）。
@@ -93,7 +107,7 @@ Dock 的拼圖圖示可以安裝自訂插件（一個 `.js` 檔），擴充 Dock
 - **管理**：選了離線翻譯後，按「引擎設定」會顯示這個語言組合還要下載多少，以及已下載的語言和大小，可以刪除（之後用到會再下載）。有新版時會出現「更新」。
 - **安全**：模型清單和檔案都從 Mozilla 官方（Remote Settings，Firefox 也用這個）下載，每個檔案都比對 Mozilla 公布的 SHA-256，不符就丟棄。
 - **限制**：品質大約是一般機器翻譯的程度，俚語模式（翻譯品質核心）不會套用；來源選「自動偵測」時會自己判斷語言（中、日、韓、英、德、法、西）。
-- 檔案存在 `%APPDATA%\com.example.rust-translator\offline-mt\`。引擎和模型採用 MPL-2.0 授權（Mozilla）。
+- 檔案存在 `%APPDATA%\io.github.south830325.mask-translator\offline-mt\`。引擎和模型採用 MPL-2.0 授權（Mozilla）。
 
 ## 朗讀（TTS）
 
@@ -126,7 +140,7 @@ Dock 的拼圖圖示可以安裝自訂插件（一個 `.js` 檔），擴充 Dock
 
 **隱私**：報告不含 API 金鑰的內容（只寫「哪些引擎有填設定」）、不含登入憑證、譯文和截圖；送出前還會自動把看起來像金鑰／token 的字串、email、路徑裡的 Windows 使用者名稱換成「已移除」。
 
-**錯誤記錄**：程式會自動記下辨識失敗、翻譯失敗和程式例外（同一個錯誤連續出現只記 3 次），存在 `%LOCALAPPDATA%\com.example.rust-translator\logs\mask-translator.log`（超過 1 MB 會換新檔）。
+**錯誤記錄**：程式會自動記下辨識失敗、翻譯失敗和程式例外（同一個錯誤連續出現只記 3 次），存在 `%LOCALAPPDATA%\io.github.south830325.mask-translator\logs\mask-translator.log`（超過 1 MB 會換新檔）。
 
 ## 外觀皮膚
 

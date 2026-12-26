@@ -6,7 +6,7 @@
 (() => {
   const { invoke, emit } = window.Dock;
   const $ = (id) => document.getElementById(id);
-  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const { esc, read, isObject } = window.Shared;
 
   // ---------- 設定檔 ----------
   const PROFILE_KEYS = ["settings", "workAreas", "shortcuts", "dock", "translateStyle", "plugins", "skin"];
@@ -14,9 +14,9 @@
   const newId = () => "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
   function loadProfiles() {
-    let p = null;
-    try { p = JSON.parse(localStorage.getItem("profiles") || "null"); } catch (e) { /* 損毀就重建 */ }
-    if (!p || !Array.isArray(p.list) || !p.list.length) p = { active: "default", list: [{ id: "default", name: "預設", data: null }] };
+    let p = read("profiles", {});
+    p.list = (Array.isArray(p.list) ? p.list : []).filter((x) => isObject(x) && x.id).map((x) => ({ ...x, name: String(x.name) }));
+    if (!p.list.length) p = { active: "default", list: [{ id: "default", name: "預設", data: null }] };
     if (!p.list.some((x) => x.id === p.active)) p.active = p.list[0].id;
     return p;
   }
@@ -25,6 +25,10 @@
   saveProfiles();
   const activeProfile = () => profiles.list.find((x) => x.id === profiles.active);
 
+  const currentConfigs = () => {
+    const { configs } = read("settings", {});
+    return isObject(configs) ? configs : {};
+  };
   // 目前的設定（不含 API 金鑰）
   function snapshot() {
     const data = {};
@@ -43,8 +47,7 @@
   }
   // 把設定檔寫回 localStorage（API 金鑰保留目前的）
   function restore(data) {
-    let configs = {};
-    try { configs = JSON.parse(localStorage.getItem("settings") || "{}").configs || {}; } catch (e) { /* 沒有金鑰 */ }
+    const configs = currentConfigs();
     const remove = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
@@ -52,8 +55,7 @@
     }
     remove.forEach((k) => localStorage.removeItem(k));
     for (const [k, v] of Object.entries(data || {})) if (isProfileKey(k) && typeof v === "string") localStorage.setItem(k, v);
-    let s = {};
-    try { s = JSON.parse(localStorage.getItem("settings") || "{}"); } catch (e) { /* 用空白設定 */ }
+    const s = read("settings", {});
     s.configs = configs;
     localStorage.setItem("settings", JSON.stringify(s));
   }
@@ -174,8 +176,13 @@
     if (!file) return;
     try {
       const j = JSON.parse(await file.text());
-      if (j.app !== "mask-translator" || j.kind !== "profile" || typeof j.data !== "object") throw 0;
+      if (j.app !== "mask-translator" || j.kind !== "profile" || !isObject(j.data)) throw 0;
       const data = Object.fromEntries(Object.entries(j.data).filter(([k, v]) => isProfileKey(k) && typeof v === "string"));
+      for (const v of Object.values(data)) {
+        let ok = false;
+        try { ok = typeof JSON.parse(v) === "object" && v !== "null"; } catch (e) { /* 不是 JSON */ }
+        if (!ok) throw "這個設定檔的內容損壞，沒有匯入";
+      }
       if (profiles.list.length >= 20) throw "最多 20 組設定檔";
       const held = holdPlugins(data);
       profiles.list.push({ id: newId(), name: String(j.name || "匯入的設定檔").slice(0, 24), data });
@@ -189,16 +196,11 @@
 
   // ---------- 帳戶 ----------
   let providers = [];
-  let account = null; // { provider, email, name }
-  try { account = JSON.parse(localStorage.getItem("account") || "null"); } catch (e) { account = null; }
+  let account = read("account", null); // { provider, email, name }
   let busy = "";
   const PROVIDER_STYLE = { google: { bg: "#c5221f" }, microsoft: { bg: "#2b50d4" } };
 
-  const clients = () => {
-    let c = {};
-    try { c = JSON.parse(localStorage.getItem("accountClients") || "{}"); } catch (e) { /* 空白 */ }
-    return c;
-  };
+  const clients = () => read("accountClients", {});
   const customFor = (id) => {
     const c = clients();
     return id === "google"
@@ -292,9 +294,6 @@
     $("syncMsg").textContent = msg;
     $("syncMsg").className = "ac-note " + kind;
   }
-  const currentConfigs = () => {
-    try { return JSON.parse(localStorage.getItem("settings") || "{}").configs || {}; } catch (e) { return {}; }
-  };
 
   // 金鑰在認證管理員裡：上傳前才取出來（馬上用同步密碼加密）
   async function configsWithKeys() {
@@ -356,7 +355,7 @@
         else {
           const configs = await decrypt(b.keys, pass).catch((e) => { keyMsg = "（" + e + "）"; return null; });
           if (configs) {
-            const s = JSON.parse(localStorage.getItem("settings") || "{}");
+            const s = read("settings", {});
             // 以雲端的為準；雲端沒有的引擎保留本機的
             const mine = s.configs || {};
             for (const [id, c] of Object.entries(configs)) {

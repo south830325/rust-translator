@@ -32,10 +32,11 @@ const BASE_DEFAULTS = {
 };
 
 // ---------- 狀態 ----------
-const saved = JSON.parse(localStorage.getItem("workAreas") || "{}");
+const hexOr = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? c : BASE_DEFAULTS.color);
+const saved = window.Shared.areas();
 const state = {
-  regions: (saved.regions ?? []).map((r) => ({ ...BASE_DEFAULTS, ...r })),
-  defaults: { ...BASE_DEFAULTS, ...saved.defaults },
+  regions: saved.regions.map((r) => ({ ...BASE_DEFAULTS, ...r, color: hexOr(r.color) })),
+  defaults: { ...BASE_DEFAULTS, ...saved.defaults, color: hexOr(saved.defaults.color) },
   pinLabels: saved.pinLabels ?? false, // false：標籤平時隱藏，滑鼠移進區域才顯示
   frame: saved.frame ?? false, // 遮罩底框（預設關閉）：用不透明的遮罩顏色畫一圈框線（透明度 0 時不畫）
   toolbarPos: saved.toolbarPos ?? null, // 工具列位置 {x, y}；null = 上方中間
@@ -65,8 +66,7 @@ function hexToRgba(hex, a) {
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
 }
 
-const escapeHtml = (s) =>
-  s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const escapeHtml = window.Shared.esc;
 
 // ---------- 繪製 ----------
 function dotClass(r) {
@@ -297,6 +297,7 @@ function syncControls() {
     if (document.activeElement !== $("rbNameInput")) $("rbNameInput").value = r.name;
     $("rbRefresh").value = String(r.refresh);
     $("rbLang").value = r.ocrLang;
+    renderLangHint(r);
     // 覆蓋原文看 tlSize（0 = 自動），區塊模式看 fontSize
     $("rbFont").value = String(perLine(r) ? r.tlSize || 0 : r.fontSize);
     $("rbDisplay").value = r.display;
@@ -305,6 +306,16 @@ function syncControls() {
     $("rbSay").classList.toggle("on", sayingId === r.id);
   }
   placeBars();
+}
+
+// 「自動偵測」對文字辨識沒有用：OCR 要先知道語言才能辨識，所以提醒使用者指定
+function renderLangHint(r) {
+  const s = mainSettings();
+  const lang = r.ocrLang === "follow" ? s.source : r.ocrLang;
+  $("rbLangHint").hidden = lang !== "auto";
+  $("rbLangHint").title = s.ocrEngine === "windows"
+    ? "主視窗的來源語言是「自動偵測」，文字辨識只會用 Windows 的系統語言。畫面是其他語言時，請在這裡選擇。"
+    : "主視窗的來源語言是「自動偵測」，文字辨識只會用英文。畫面是其他語言時，請在這裡選擇。";
 }
 
 // ---------- 編輯動作 ----------
@@ -655,31 +666,13 @@ async function say(r, text) {
 let excludesOverlay = true; // 擷取螢幕時是否會自動略過遮罩（Windows = true）
 let ocrEngines = [];
 
-/** 主視窗的翻譯設定（兩個視窗同源，共用 localStorage） */
 function mainSettings() {
-  const s = JSON.parse(localStorage.getItem("settings") || "{}");
-  const engine = s.engine || "google_free";
-  return {
-    engine,
-    config: s.configs?.[engine] ?? {},
-    source: s.source || "auto",
-    target: s.target || "zh-TW",
-    ocrEngine: s.ocrEngine || ocrEngines[0]?.id || "tesseract",
-  };
+  const s = window.Shared.settings();
+  return { ...s, ocrEngine: s.ocrEngine || ocrEngines[0]?.id || "tesseract" };
 }
 
 const nextFrame = () => new Promise((res) => requestAnimationFrame(() => res()));
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
-
-// 插件設定的翻譯風格（俚語模式、詞庫）；只有 AI 引擎會用到，其他引擎會忽略
-function activeStyle() {
-  try {
-    const s = JSON.parse(localStorage.getItem("translateStyle") || "null");
-    return s && (s.prompt || s.glossary?.length) ? { prompt: s.prompt || "", glossary: s.glossary || [] } : null;
-  } catch (e) {
-    return null;
-  }
-}
 
 // ---------- 擷取時不要拍到自己的遮罩和譯文 ----------
 let restoreCapture = null;
@@ -809,7 +802,7 @@ async function runRegion(r) {
     x.lineRuby = null;
     // 文字和翻譯設定都沒變 → 不重複翻譯（省 API 額度），但位置可能變了，要更新。
     // 比對時忽略空白差異，OCR 偶爾多一個少一個空白不會造成重新翻譯
-    const style = ["openai", "gemini", "claude"].includes(s.engine) ? activeStyle() : null; // AI 引擎才套用翻譯風格
+    const style = window.Shared.styleFor(s.engine);
     const key = [text.replace(/\s+/g, ""), lang, s.target, s.engine, style ? JSON.stringify(style) : ""].join("|");
     x.text = text;
     if (key === x.key) {
@@ -956,8 +949,7 @@ addEventListener("keydown", (e) => {
 // ---------- 「工作中」邊框：Rust 偵測到滑鼠碰到螢幕邊緣時通知 ----------
 let edgeTimer = null;
 function edgeSettings() {
-  let d = {};
-  try { d = JSON.parse(localStorage.getItem("dock") || "{}"); } catch (e) { /* 設定損毀就用預設值 */ }
+  const d = window.Shared.read("dock", {});
   return { on: d.edgeHint ?? true, color: d.edgeColor || "#facc15" };
 }
 function setEdge(atEdge) {

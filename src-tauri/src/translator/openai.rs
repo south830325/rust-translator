@@ -3,6 +3,7 @@
 
 use super::{
     api_error, http, EngineConfig, TranslateError, TranslateResult, TranslateStyle, Translator,
+    TRUNCATED,
 };
 use async_trait::async_trait;
 use serde::Deserialize;
@@ -98,10 +99,23 @@ struct Resp {
 #[derive(Deserialize)]
 struct Choice {
     message: Msg,
+    finish_reason: Option<String>,
 }
 #[derive(Deserialize)]
 struct Msg {
     content: String,
+}
+
+fn extract(r: Resp) -> Result<String, TranslateError> {
+    let c = r
+        .choices
+        .into_iter()
+        .next()
+        .ok_or_else(|| TranslateError::Api("模型沒有回傳內容".into()))?;
+    if c.finish_reason.as_deref() == Some("length") {
+        return Err(TranslateError::Api(TRUNCATED.into()));
+    }
+    Ok(c.message.content.trim().to_string())
 }
 
 #[async_trait]
@@ -139,13 +153,7 @@ impl Translator for OpenAi {
         if !res.status().is_success() {
             return Err(api_error(res).await);
         }
-        let resp: Resp = res.json().await?;
-        let text = resp
-            .choices
-            .into_iter()
-            .next()
-            .map(|c| c.message.content.trim().to_string())
-            .ok_or_else(|| TranslateError::Api("模型沒有回傳內容".into()))?;
+        let text = extract(res.json().await?)?;
 
         Ok(TranslateResult {
             text,
@@ -156,5 +164,26 @@ impl Translator for OpenAi {
             },
             detected_source: None,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn truncated_reply_is_an_error() {
+        let reply = |why: &str| {
+            let j = format!(
+                r#"{{"choices":[{{"message":{{"content":" 半句 "}},"finish_reason":{why}}}]}}"#
+            );
+            extract(serde_json::from_str(&j).unwrap())
+        };
+        assert_eq!(reply("\"stop\"").unwrap(), "半句");
+        assert_eq!(reply("null").unwrap(), "半句"); // 有些相容服務不給原因
+        assert!(reply("\"length\"")
+            .unwrap_err()
+            .to_string()
+            .contains("截斷"));
     }
 }

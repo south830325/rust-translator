@@ -1,6 +1,7 @@
 mod account;
 mod dock;
 mod japanese;
+mod migrate;
 mod ocr;
 mod offline;
 mod overlay;
@@ -78,6 +79,8 @@ async fn translate(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let context = tauri::generate_context!();
+    migrate::run(&context.config().identifier);
     tauri::Builder::default()
         // 只允許開一份（要最先註冊）：再點一次圖示時，把已經在執行的主視窗叫出來
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -172,6 +175,6 @@ pub fn run() {
             }
             _ => {}
         })
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running tauri application");
 }

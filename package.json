@@ -1,0 +1,16 @@
+{
+  "name": "mask-translator-ui-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "eslint src tests",
+    "test": "playwright test",
+    "preview": "node tests/serve.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@playwright/test": "^1.66.1",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.1"
+  }
+}

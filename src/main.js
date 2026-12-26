@@ -16,8 +16,8 @@ const btn = $("translate");
 let engines = []; // 由 Rust 的 list_engines 提供
 
 // ---------- 設定存取（每個引擎各自一份設定，只存在本機）----------
-const store = JSON.parse(localStorage.getItem("settings") || "{}");
-store.configs ??= {};
+const store = window.Shared.read("settings", {});
+if (!window.Shared.isObject(store.configs)) store.configs = {};
 
 function save() {
   store.engine = engineSel.value;
@@ -32,7 +32,8 @@ function currentEngine() {
 }
 
 function configOf(id) {
-  return (store.configs[id] ??= {});
+  if (!window.Shared.isObject(store.configs[id])) store.configs[id] = {};
+  return store.configs[id];
 }
 
 // ---------- 依引擎產生設定欄位 ----------
@@ -263,7 +264,7 @@ async function doTranslate() {
         target: target.value,
         engine: engineSel.value,
         config: configOf(engineSel.value),
-        style: activeStyle(),
+        style: window.Shared.styleFor(engineSel.value),
       },
     });
     if (seq !== translateSeq) return;
@@ -408,12 +409,12 @@ async function refreshJpText() {
   try {
     jpWords = await window.JP.furigana(text.slice(0, 2000));
     box.innerHTML = jpWords
-      .map((w, i) => (w.text.trim() ? `<span class="w" data-i="${i}">${window.JP.rubyHtml(w.parts)}</span>` : window.JP.esc(w.text)))
+      .map((w, i) => (w.text.trim() ? `<span class="w" data-i="${i}">${window.JP.rubyHtml(w.parts)}</span>` : window.Shared.esc(w.text)))
       .join("")
       .replace(/\n/g, "<br>");
   } catch (err) {
     jpWords = [];
-    box.innerHTML = `<span class="muted">${window.JP.esc(String(err))}</span>`;
+    box.innerHTML = `<span class="muted">${window.Shared.esc(String(err))}</span>`;
   }
 }
 const scheduleJp = () => { clearTimeout(jpTimer); jpTimer = setTimeout(refreshJpText, 600); };
@@ -436,7 +437,7 @@ function showDownload(msg = "") {
   $("jpResult").innerHTML =
     `<div class="jp-dl"><div>查詞要先下載 JMdict 日英辭典（約 10 MB，只要下載一次，之後離線查詢）。</div>` +
     `<button id="jpInstall">下載辭典</button><progress id="jpProg" hidden></progress>` +
-    `<div id="jpDlMsg" class="muted">${window.JP.esc(msg)}</div></div>`;
+    `<div id="jpDlMsg" class="muted">${window.Shared.esc(msg)}</div></div>`;
   $("jpInstall").addEventListener("click", async (e) => {
     e.target.disabled = true;
     $("jpProg").hidden = false;
@@ -479,7 +480,7 @@ async function jpLookup(text, wordIndex = -1) {
     hits = await window.JP.lookup(text);
   } catch (err) {
     if (String(err) === "NO_DICT") return showDownload();
-    box.innerHTML = `<div class="muted">${window.JP.esc(String(err))}</div>`;
+    box.innerHTML = `<div class="muted">${window.Shared.esc(String(err))}</div>`;
     return;
   }
   pendingLookup = null;
@@ -494,10 +495,10 @@ async function jpLookup(text, wordIndex = -1) {
     }
   }
   if (!hits.length) {
-    box.innerHTML = `<div class="muted">辭典裡找不到「${window.JP.esc(text.slice(0, 12))}」</div>`;
+    box.innerHTML = `<div class="muted">辭典裡找不到「${window.Shared.esc(text.slice(0, 12))}」</div>`;
     return;
   }
-  const E = window.JP.esc;
+  const E = window.Shared.esc;
   box.innerHTML = hits.map((h, i) =>
     `<div class="jp-hit"><span class="jp-word">${E(h.word)}</span>` +
     (h.reading ? `<span class="jp-read">【${E(h.reading)}】</span>` : "") +
@@ -558,7 +559,7 @@ function showMode(mode) {
 let overlayMode = "hidden";
 
 // 兩個視窗同源，可直接讀遮罩存的資料
-showCount((JSON.parse(localStorage.getItem("workAreas") || "{}").regions ?? []).length);
+showCount(window.Shared.areas().regions.length);
 
 const { listen } = window.__TAURI__.event;
 listen("regions-changed", (e) => showCount(e.payload.count));
@@ -632,24 +633,13 @@ async function installMissing() {
 }
 window.__TAURI__.event.listen("ocr-langs-changed", loadLangStatus);
 
-// 插件設定的翻譯風格（俚語模式、詞庫）；只有 AI 引擎會用到，其他引擎會忽略
-function activeStyle() {
-  try {
-    const s = JSON.parse(localStorage.getItem("translateStyle") || "null");
-    return s && (s.prompt || s.glossary?.length) ? { prompt: s.prompt || "", glossary: s.glossary || [] } : null;
-  } catch (e) {
-    return null;
-  }
-}
-
 // 頁尾顯示目前的翻譯風格（由哪個插件開啟），非 AI 引擎時提示不會生效
 function renderStyleBadge() {
-  let st = null;
-  try { st = JSON.parse(localStorage.getItem("translateStyle") || "null"); } catch (e) { /* 無效就當作沒有 */ }
+  const st = window.Shared.read("translateStyle", null);
   const el = $("styleBadge");
   el.hidden = !st;
   if (!st) return;
-  const ai = ["openai", "gemini", "claude"].includes(engineSel.value); // AI 引擎才會套用翻譯風格
+  const ai = window.Shared.AI_ENGINES.includes(engineSel.value);
   const icon = window.Icons.has(st.icon) ? st.icon : "message-square-quote";
   el.textContent = `${st.label || "翻譯風格"}${ai ? "" : "（AI 引擎才會生效）"}`;
   el.insertAdjacentHTML("afterbegin", window.Icons.svg(icon));

@@ -4,7 +4,7 @@ html, body {
   font-family: system-ui, -apple-system, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
   user-select: none; -webkit-user-select: none; color: #e8eaf2;
 }
-:root { --glass: 0.78; --edge: 10px; }
+:root { --glass: 0.78; --edge: 10px; --blue: #1d3fbb; --yellow: #facc15; }
 
 /* ---------- Dock 本體 ---------- */
 #dock {
@@ -30,14 +30,18 @@ body.hidden #edgeHandle { opacity: .9; }
 #items { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 
 .item {
-  position: relative; display: grid; place-items: center;
-  width: 46px; height: 46px; border-radius: 13px; cursor: pointer;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  cursor: pointer;
   box-shadow: 0 3px 8px rgba(0, 0, 0, .3), inset 0 0 0 1px rgba(255, 255, 255, .12);
-  /* 大小由 JS 的彈簧動畫逐格設定 */
+  color: #fff;
+  transition: background-color .18s, color .18s;
 }
-:root { --blue: #1d3fbb; --yellow: #facc15; }
 .ic { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
-.item { color: #fff; transition: background-color .18s, color .18s; }
 .item .pic, .item .ptext { display: grid; place-items: center; width: 100%; height: 100%; pointer-events: none; }
 .item .ic { width: 50%; height: 50%; }
 .item img { width: 100%; height: 100%; display: block; border-radius: inherit; pointer-events: none; }
@@ -218,7 +222,8 @@ input[type="range"]::-webkit-slider-thumb {
 .ac-title { font-size: 12px; font-weight: 600; color: #c7d2fe; margin-bottom: 6px; }
 .ac-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .ac-note { font-size: 11px; color: #a9b4c8; margin: 8px 0 0; line-height: 1.5; }
-.ac-note.error { color: #fca5a5; } .ac-note.ok { color: #86efac; }
+.ac-note.error { color: #fca5a5; }
+.ac-note.ok { color: #86efac; }
 .prof { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 9px; font-size: 13px;
   border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.04); margin-bottom: 5px; }
 .prof.active { border-color: rgba(110,142,245,.6); background: rgba(77,112,230,.16); }
@@ -259,5 +264,7 @@ input[type="range"]::-webkit-slider-thumb {
 input[type=checkbox] { accent-color: #4d70e6; }
 .pbtn, .prof, .kbtn { transition: background-color .15s, border-color .15s; }
 :focus-visible { outline: 2px solid var(--yellow); outline-offset: 1px; }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 textarea:focus-visible, input:not([type=checkbox]):not([type=range]):focus-visible { outline: none; } /* 文字框已有自己的焦點邊框 */
+
+/* ---------- 依環境調整（放最後才蓋得過上面）---------- */
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

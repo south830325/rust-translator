@@ -53,6 +53,10 @@ jobs:
           pip install -q pefile
           python scripts/check-icons.py src-tauri/target/release/mask-translator.exe src-tauri/target/release/bundle/nsis/*.exe
 
+      - name: 啟動測試（搬移舊設定、視窗開得起來、只允許開一份）
+        shell: pwsh
+        run: ./scripts/smoke-test.ps1
+
       - name: 整理下載檔（安裝檔、免安裝版分開，各自只下載需要的）
         shell: pwsh
         run: |

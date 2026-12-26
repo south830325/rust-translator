@@ -25,13 +25,13 @@ const settings = {
   autoHide: false,
   edgeHint: true,       // 工作中邊框提示
   edgeColor: "#facc15", // 邊框顏色
-  ...JSON.parse(localStorage.getItem("dock") || "{}"),
+  ...window.Shared.read("dock", {}),
 };
 const saveSettings = () => localStorage.setItem("dock", JSON.stringify(settings));
 
 // ---------- 其他視窗的狀態 ----------
 let overlayMode = "hidden"; // edit / locked / hidden
-let regionCount = (JSON.parse(localStorage.getItem("workAreas") || "{}").regions ?? []).length;
+let regionCount = window.Shared.areas().regions.length;
 
 // 每個按鈕：做什麼、提示文字、是否「啟用中」、徽章數字。圖示名稱見 icons.js
 // 顏色代表用途：LOGO＝翻譯視窗、藍＝工作區域、灰＝設定類；啟用中變成黃色（右側另有指示條）

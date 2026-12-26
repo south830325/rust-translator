@@ -4,7 +4,7 @@
   const T = window.__TAURI__;
   const invoke = T ? T.core.invoke : async () => { throw "預覽模式：沒有 Rust 後端"; };
 
-  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const { esc } = window.Shared;
 
   /** [{t, r}] → 帶 <ruby> 的 HTML */
   const rubyHtml = (parts) =>
@@ -26,7 +26,6 @@
   }
 
   window.JP = {
-    esc,
     rubyHtml,
     hasKana,
     furigana,

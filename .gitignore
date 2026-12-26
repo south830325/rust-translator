@@ -4,3 +4,6 @@ src-tauri/gen/
 # 內建 OCR 的執行檔和語言資料（編譯時下載）
 src-tauri/ocr/tesseract/
 src-tauri/ocr/tessdata/
+node_modules/
+test-results/
+dist-preview/

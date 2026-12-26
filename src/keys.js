@@ -18,7 +18,7 @@
   const defaults = () => Object.fromEntries(ACTIONS.map((a) => [a.id, a.def]));
 
   let keys = defaults();
-  try { keys = { ...keys, ...JSON.parse(localStorage.getItem("shortcuts") || "{}") }; } catch (e) { /* 損毀就用預設 */ }
+  for (const [id, k] of Object.entries(window.Shared.read("shortcuts", {}))) if (id in keys && typeof k === "string") keys[id] = k;
   const save = () => localStorage.setItem("shortcuts", JSON.stringify(keys));
 
   let errors = {}; // 動作 → 錯誤訊息（例如被其他程式佔用）

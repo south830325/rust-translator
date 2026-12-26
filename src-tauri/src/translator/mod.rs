@@ -57,6 +57,9 @@ pub struct TranslateResult {
     pub detected_source: Option<String>,
 }
 
+/// AI 的回覆有長度上限：被截斷的譯文少了後半段，不能當成翻好了
+pub const TRUNCATED: &str = "內容太長，譯文被截斷，沒有翻完。請分成幾段再翻譯";
+
 /// 使用者在介面上填的設定，各引擎只取自己需要的欄位
 #[derive(Debug, Default, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]

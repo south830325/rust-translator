@@ -3,7 +3,7 @@
 
 use super::{
     api_error, http, openai::system_prompt, EngineConfig, TranslateError, TranslateResult,
-    TranslateStyle, Translator,
+    TranslateStyle, Translator, TRUNCATED,
 };
 use async_trait::async_trait;
 use serde::Deserialize;
@@ -51,6 +51,9 @@ struct Block {
 }
 
 fn extract(r: Resp) -> Result<String, TranslateError> {
+    if r.stop_reason.as_deref() == Some("max_tokens") {
+        return Err(TranslateError::Api(TRUNCATED.into()));
+    }
     let text: String = r
         .content
         .into_iter()
@@ -61,7 +64,6 @@ fn extract(r: Resp) -> Result<String, TranslateError> {
     if text.is_empty() {
         return Err(TranslateError::Api(match r.stop_reason.as_deref() {
             Some("refusal") => "Claude 沒有翻譯這段內容".into(),
-            Some("max_tokens") => "Claude 回應被截斷（內容太長）".into(),
             _ => "Claude 沒有回傳譯文".into(),
         }));
     }
@@ -86,7 +88,7 @@ impl Translator for Claude {
             .header("x-api-key", &self.api_key)
             .header("anthropic-version", "2023-06-01")
             .json(&json!({
-                "model": self.model, "max_tokens": 4096, "system": system,
+                "model": self.model, "max_tokens": 8192, "system": system,
                 "messages": [{ "role": "user", "content": text }]
             }))
             .send()
@@ -127,5 +129,14 @@ mod tests {
         assert_eq!(extract(r).unwrap(), "古老的鑰匙藏在橋下。");
         let r: Resp = serde_json::from_str(r#"{"content":[],"stop_reason":"refusal"}"#).unwrap();
         assert!(extract(r).unwrap_err().to_string().contains("沒有翻譯"));
+    }
+
+    #[test]
+    fn truncated_reply_is_an_error() {
+        let r = serde_json::from_str(
+            r#"{"content":[{"type":"text","text":"半句"}],"stop_reason":"max_tokens"}"#,
+        )
+        .unwrap();
+        assert!(extract(r).unwrap_err().to_string().contains("截斷"));
     }
 }
