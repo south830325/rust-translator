@@ -15,6 +15,7 @@
       <label for="engine" class="muted">翻譯引擎</label>
       <select id="engine"></select>
       <button id="settingsBtn" title="引擎設定">⚙</button>
+      <button id="ttsBtn" title="朗讀設定：語音、語速、音量">🔊</button>
       <button id="pinBtn" class="active" title="視窗永遠在最上層，不會被其他程式蓋住（再按一次取消）">📌 置頂</button>
     </div>
   </header>
@@ -23,6 +24,17 @@
   <section id="settings" hidden>
     <p id="engineNote" class="muted"></p>
     <div id="fields"></div>
+  </section>
+
+  <!-- 朗讀設定（tts.js） -->
+  <section id="ttsPanel" hidden>
+    <div class="tts-row">
+      <label>語音 <select id="ttsVoice"><option value="">自動（依語言挑選）</option></select></label>
+      <label>語速 <input id="ttsRate" type="range" min="0.5" max="2" step="0.1" /> <span id="ttsRateText"></span></label>
+      <label>音量 <input id="ttsVolume" type="range" min="0" max="1" step="0.05" /> <span id="ttsVolumeText"></span></label>
+      <button id="ttsTest">試聽</button>
+    </div>
+    <p id="ttsNote" class="muted"></p>
   </section>
 
   <div class="langbar">
@@ -51,9 +63,13 @@
   </div>
 
   <main>
-    <textarea id="input" placeholder="輸入要翻譯的文字…（Ctrl/⌘ + Enter 翻譯）"></textarea>
+    <div class="input-wrap">
+      <textarea id="input" placeholder="輸入要翻譯的文字…（Ctrl/⌘ + Enter 翻譯）"></textarea>
+      <button id="speakIn" class="ghost" title="朗讀原文（再按一次停止）">🔊</button>
+    </div>
     <div class="output-wrap">
       <textarea id="output" readonly placeholder="翻譯結果"></textarea>
+      <button id="speakOut" class="ghost" title="朗讀譯文（再按一次停止）">🔊</button>
       <button id="copy" class="ghost">複製</button>
     </div>
   </main>
@@ -89,6 +105,7 @@
     <button id="translate">翻譯</button>
   </footer>
 
+  <script src="tts.js"></script>
   <script src="main.js"></script>
 </body>
 </html>

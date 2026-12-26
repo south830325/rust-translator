@@ -6,6 +6,7 @@ mod overlay;
 mod report;
 mod shortcuts;
 mod translator;
+mod tts;
 
 use serde::Deserialize;
 use tauri::Manager;
@@ -85,6 +86,8 @@ pub fn run() {
         )
         .invoke_handler(tauri::generate_handler![
             app_build,
+            tts::tts_voices,
+            tts::tts_speak,
             offline::offline_done,
             offline::offline_file,
             offline::offline_list,

@@ -64,6 +64,15 @@ main { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; min-he
 textarea { width: 100%; height: 100%; resize: none; padding: 12px; font-size: 15px; line-height: 1.6; }
 .output-wrap { position: relative; }
 #copy { position: absolute; right: 8px; bottom: 8px; font-size: 13px; }
+#speakOut { position: absolute; right: 64px; bottom: 8px; font-size: 13px; }
+.input-wrap { position: relative; min-height: 0; }
+#speakIn { position: absolute; right: 8px; bottom: 8px; font-size: 13px; }
+#speakIn.on, #speakOut.on, #rbSay.on { background: var(--accent); color: #fff; }
+#ttsPanel { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+#ttsPanel .tts-row { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; font-size: 13px; }
+#ttsPanel label { display: flex; align-items: center; gap: 6px; }
+#ttsVoice { max-width: 260px; }
+#ttsPanel p { margin: 8px 0 0; font-size: 12px; line-height: 1.5; }
 footer { display: flex; justify-content: space-between; align-items: center; }
 #status { color: var(--muted); font-size: 13px; }
 #status.error { color: #dc2626; }

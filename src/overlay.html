@@ -82,6 +82,8 @@
       </select>
     </label>
     <label class="check"><input id="rbOriginal" type="checkbox" /> 顯示原文</label>
+    <label class="check" title="有新譯文時自動念出來（語音在主視窗的 🔊 設定）"><input id="rbSpeak" type="checkbox" /> 自動朗讀</label>
+    <button id="rbSay" title="朗讀這個區域的譯文（再按一次停止）">🔊</button>
     <button id="rbRun">立即刷新</button>
   </div>
 
@@ -92,6 +94,7 @@
   <div id="workTag"></div>
   <div id="toast" hidden></div>
 
+  <script src="tts.js"></script>
   <script src="overlay.js"></script>
 </body>
 </html>

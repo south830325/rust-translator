@@ -27,6 +27,7 @@ const BASE_DEFAULTS = {
   fontSize: 16,
   tlSize: 0,           // 覆蓋原文的譯文字級（px），0 = 自動（跟原文一樣大）
   showOriginal: false,
+  autoSpeak: false,    // 有新譯文時自動朗讀
   display: "inplace", // inplace = 譯文蓋在原文正上方；block = 整塊顯示在區域裡
 };
 
@@ -295,6 +296,8 @@ function syncControls() {
     $("rbFont").value = String(r.display === "inplace" ? r.tlSize || 0 : r.fontSize);
     $("rbDisplay").value = r.display;
     $("rbOriginal").checked = r.showOriginal;
+    $("rbSpeak").checked = !!r.autoSpeak;
+    $("rbSay").classList.toggle("on", sayingId === r.id);
   }
   placeBars();
 }
@@ -592,6 +595,15 @@ $("rbFont").addEventListener("change", (e) => {
   else setOnSelected({ fontSize: v || 16 }); // 區塊模式沒有「自動」，當作 16
 });
 $("rbOriginal").addEventListener("change", (e) => setOnSelected({ showOriginal: e.target.checked }));
+$("rbSpeak").addEventListener("change", (e) => setOnSelected({ autoSpeak: e.target.checked }, false));
+$("rbSay").addEventListener("click", () => {
+  const r = selected();
+  if (!r) return;
+  if (sayingId === r.id) return stopSaying();
+  const t = rt(r.id).translated;
+  if (!t) return toast("這個區域還沒有譯文");
+  say(r, t);
+});
 $("rbRun").addEventListener("click", () => {
   const r = selected();
   if (!r) return;
@@ -599,6 +611,30 @@ $("rbRun").addEventListener("click", () => {
   enqueue(r);
 });
 $("regionbar").addEventListener("pointerdown", (e) => e.stopPropagation());
+
+// ---------- 朗讀（TTS）----------
+let sayingId = null; // 正在朗讀的區域
+let lastSaid = null; // 最新的譯文 { id, text }：快捷鍵「朗讀／停止」用
+function stopSaying() {
+  window.TTS.stop();
+  sayingId = null;
+  syncControls();
+}
+async function say(r, text) {
+  sayingId = r.id;
+  syncControls();
+  try {
+    await window.TTS.speak(text, mainSettings().target);
+  } catch (err) {
+    toast(String(err));
+    window.ErrLog?.error(`朗讀：${err}`);
+  } finally {
+    if (sayingId === r.id) {
+      sayingId = null;
+      syncControls();
+    }
+  }
+}
 
 // ---------- 辨識 + 翻譯 ----------
 let excludesOverlay = true; // 擷取螢幕時是否會自動略過遮罩（Windows = true）
@@ -758,6 +794,10 @@ async function runRegion(r) {
     // 翻譯服務偶爾會合併或拆開行數；對不上時退回整塊顯示
     x.lineTrans = parts.length === lines.length ? parts : null;
     x.key = key;
+    if (res.text.trim()) {
+      lastSaid = { id: r.id, text: res.text };
+      if (r.autoSpeak && mode !== "hidden") say(r, res.text); // 不等念完，繼續辨識其他區域
+    }
   } catch (err) {
     x.error = String(err);
     window.ErrLog?.error(`區域 ${r.name || r.id}：${x.error}`);
@@ -938,6 +978,12 @@ function setMode(m) {
     TAURI.event.listen("overlay-hover", (e) => setHover(e.payload));
     TAURI.event.listen("overlay-edge", (e) => setEdge(e.payload));
     TAURI.event.listen("ocr-langs-changed", refreshLangMarks);
+    TAURI.event.listen("tts-toggle", () => {
+      if (window.TTS.speaking() || sayingId) return stopSaying();
+      const r = lastSaid && state.regions.find((x) => x.id === lastSaid.id);
+      if (!r) return toast("還沒有可以朗讀的譯文");
+      say(r, rt(r.id).translated || lastSaid.text);
+    });
     TAURI.event.listen("ocr-captured", () => restoreCapture?.());
     // 主視窗的「全部刷新」
     TAURI.event.listen("ocr-refresh-all", () => {

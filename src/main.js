@@ -208,6 +208,79 @@ $("copy").addEventListener("click", async () => {
   setStatus("已複製到剪貼簿");
 });
 
+// ---------- 朗讀（TTS）----------
+// 朗讀按鈕：按一次念、再按一次停；念完自動恢復
+let speakingBtn = null;
+async function sayFrom(btn, text, lang) {
+  const wasMe = speakingBtn === btn;
+  window.TTS.stop();
+  if (speakingBtn) speakingBtn.classList.remove("on");
+  speakingBtn = null;
+  if (wasMe) return;
+  if (!text.trim()) return setStatus("沒有可以朗讀的文字", true);
+  speakingBtn = btn;
+  btn.classList.add("on");
+  try {
+    await window.TTS.speak(text, lang);
+  } catch (err) {
+    setStatus(String(err), true);
+  } finally {
+    if (speakingBtn === btn) {
+      btn.classList.remove("on");
+      speakingBtn = null;
+    }
+  }
+}
+$("speakOut").addEventListener("click", (e) => sayFrom(e.currentTarget, output.value, target.value));
+$("speakIn").addEventListener("click", (e) => sayFrom(e.currentTarget, input.value, source.value));
+
+const ttsRate = $("ttsRate"), ttsVolume = $("ttsVolume"), ttsVoice = $("ttsVoice");
+function showTtsValues() {
+  $("ttsRateText").textContent = "×" + Number(ttsRate.value).toFixed(1);
+  $("ttsVolumeText").textContent = Math.round(ttsVolume.value * 100) + "%";
+}
+async function loadVoices() {
+  const s = window.TTS.settings();
+  ttsRate.value = s.rate;
+  ttsVolume.value = s.volume;
+  showTtsValues();
+  const list = await window.TTS.voices();
+  ttsVoice.length = 1; // 保留「自動」
+  for (const v of list.sort((a, b) => a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name))) {
+    ttsVoice.add(new Option(`${v.name}（${v.lang}）`, v.id));
+  }
+  ttsVoice.value = list.some((v) => v.id === s.voice) ? s.voice : "";
+  const src = list[0]?.source;
+  $("ttsNote").textContent = !list.length
+    ? "找不到任何語音。請到 Windows 設定 → 時間與語言 → 語音 → 新增語音。"
+    : (src === "windows" ? "使用 Windows 內建語音（本機合成，不用網路、不用金鑰）。" : "使用瀏覽器內建語音。") +
+      " 想要更多語言或更自然的聲音：Windows 設定 → 時間與語言 → 語音 → 新增語音。";
+}
+$("ttsBtn").addEventListener("click", () => {
+  const p = $("ttsPanel");
+  p.hidden = !p.hidden;
+  $("ttsBtn").classList.toggle("active", !p.hidden);
+  if (!p.hidden) loadVoices().catch((e) => setStatus(String(e), true));
+});
+ttsVoice.addEventListener("change", () => window.TTS.saveSettings({ voice: ttsVoice.value }));
+ttsRate.addEventListener("input", () => { showTtsValues(); window.TTS.saveSettings({ rate: +ttsRate.value }); });
+ttsVolume.addEventListener("input", () => { showTtsValues(); window.TTS.saveSettings({ volume: +ttsVolume.value }); });
+const TTS_SAMPLE = {
+  "zh-TW": "你好，這是朗讀測試。", "zh-CN": "你好，这是朗读测试。", en: "Hello, this is a speech test.",
+  ja: "こんにちは、これは読み上げのテストです。", ko: "안녕하세요, 음성 테스트입니다.",
+  de: "Hallo, das ist ein Sprachtest.", fr: "Bonjour, ceci est un test de lecture.", es: "Hola, esta es una prueba de voz.",
+};
+$("ttsTest").addEventListener("click", (e) => {
+  // 選了特定語音就用它的語言念範例，否則用目標語言
+  const opt = ttsVoice.selectedOptions[0];
+  const m = ttsVoice.value && opt.textContent.match(/（([^）]+)）$/);
+  const tag = m ? m[1] : target.value;
+  const key = Object.keys(TTS_SAMPLE).find((k) => tag.toLowerCase().startsWith(k.toLowerCase())) ||
+    Object.keys(TTS_SAMPLE).find((k) => tag.split("-")[0] === k.split("-")[0]);
+  const zhKey = tag.startsWith("zh") ? (/tw|hk|hant/i.test(tag) ? "zh-TW" : "zh-CN") : null;
+  sayFrom(e.currentTarget, TTS_SAMPLE[zhKey || key] || TTS_SAMPLE.en, tag);
+});
+
 // ---------- 工作區域遮罩 ----------
 const MODE_TEXT = { edit: "編輯中", locked: "已鎖定（滑鼠可穿透）", hidden: "隱藏" };
 

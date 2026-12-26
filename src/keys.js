@@ -13,6 +13,7 @@
     { id: "lock", name: "鎖定／解除鎖定", def: "Ctrl+Alt+KeyL" },
     { id: "toggle", name: "顯示／隱藏遮罩", def: "Ctrl+Alt+KeyH" },
     { id: "refresh", name: "全部刷新", sub: "立刻重新辨識翻譯", def: "Ctrl+Alt+KeyR" },
+    { id: "speak", name: "朗讀／停止", sub: "念出最新的區域譯文", def: "Ctrl+Alt+KeyS" },
   ];
   const defaults = () => Object.fromEntries(ACTIONS.map((a) => [a.id, a.def]));
 
@@ -147,6 +148,9 @@
       case "refresh":
         window.Dock.emit("ocr-refresh-all");
         window.Dock.toast("全部刷新");
+        break;
+      case "speak":
+        window.Dock.emit("tts-toggle");
         break;
     }
   });

@@ -36,13 +36,14 @@ hmac = "0.13.0"
 md-5 = "0.11.0"
 
 [target.'cfg(windows)'.dependencies]
-# Windows 內建 OCR（Windows.Media.Ocr）
+# Windows 內建 OCR（Windows.Media.Ocr）與語音合成（Windows.Media.SpeechSynthesis）
 windows = { version = "0.61", features = [
   "Foundation",
   "Foundation_Collections",
   "Globalization",
   "Graphics_Imaging",
   "Media_Ocr",
+  "Media_SpeechSynthesis",
   "Storage_Streams",
 ] }
 
