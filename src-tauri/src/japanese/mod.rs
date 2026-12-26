@@ -118,14 +118,12 @@ pub async fn jp_furigana(text: String) -> Result<Vec<Word>, String> {
     let text: String = text.chars().take(5000).collect();
     tauri::async_runtime::spawn_blocking(move || {
         let mut out = Vec::new();
-        for chunk in chunks(&text, 90) {
-            for (display, yomi) in platform::analyze(&chunk)? {
-                let parts = split_ruby(&display, &yomi);
-                out.push(Word {
-                    text: display,
-                    parts,
-                });
-            }
+        for (display, yomi) in platform::analyze(chunks(&text, 90))? {
+            let parts = split_ruby(&display, &yomi);
+            out.push(Word {
+                text: display,
+                parts,
+            });
         }
         Ok(out)
     })
@@ -135,26 +133,42 @@ pub async fn jp_furigana(text: String) -> Result<Vec<Word>, String> {
 
 #[cfg(windows)]
 mod platform {
-    use windows::{core::HSTRING, Globalization::JapanesePhoneticAnalyzer};
+    use windows::{
+        core::HSTRING,
+        Globalization::JapanesePhoneticAnalyzer,
+        Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_SINGLETHREADED},
+    };
 
-    /// [(原文, 讀音)]：Windows 已經把句子切成一個個詞
-    pub fn analyze(text: &str) -> Result<Vec<(String, String)>, String> {
-        let werr = |e: windows::core::Error| format!("假名注音失敗：{}", e.message());
-        let words = JapanesePhoneticAnalyzer::GetWords(&HSTRING::from(text)).map_err(werr)?;
+    type Words = Vec<(String, String)>;
+
+    fn words(chunks: &[String]) -> windows::core::Result<Words> {
         let mut out = Vec::new();
-        for w in &words {
-            out.push((
-                w.DisplayText().map_err(werr)?.to_string(),
-                w.YomiText().map_err(werr)?.to_string(),
-            ));
+        for chunk in chunks {
+            for w in &JapanesePhoneticAnalyzer::GetWords(&HSTRING::from(chunk.as_str()))? {
+                out.push((w.DisplayText()?.to_string(), w.YomiText()?.to_string()));
+            }
         }
         Ok(out)
+    }
+
+    /// [(原文, 讀音)]：Windows 已經把句子切成一個個詞。
+    /// 這個分析器只能在「單一執行緒單元（STA）」使用，背景執行緒池不是，所以另外開一條
+    pub fn analyze(chunks: Vec<String>) -> Result<Words, String> {
+        std::thread::spawn(move || {
+            unsafe { RoInitialize(RO_INIT_SINGLETHREADED) }?;
+            let r = words(&chunks);
+            unsafe { RoUninitialize() };
+            r
+        })
+        .join()
+        .map_err(|_| "假名注音失敗".to_string())?
+        .map_err(|e| format!("假名注音失敗：{}", e.message()))
     }
 }
 
 #[cfg(not(windows))]
 mod platform {
-    pub fn analyze(_: &str) -> Result<Vec<(String, String)>, String> {
+    pub fn analyze(_: Vec<String>) -> Result<Vec<(String, String)>, String> {
         Err("假名注音需要 Windows".into())
     }
 }
@@ -492,5 +506,12 @@ mod tests {
         let text: String = w.iter().map(|w| w.text.as_str()).collect();
         assert_eq!(text, "今日は日本語を勉強しました。");
         assert!(w.iter().flat_map(|w| &w.parts).any(|p| p.r == "べんきょう"));
+        // 遮罩每一行各呼叫一次：重複、多行都要正常
+        for _ in 0..3 {
+            let w = tauri::async_runtime::block_on(jp_furigana("灯台まで\n行く".into())).unwrap();
+            println!("{w:?}");
+            let text: String = w.iter().map(|w| w.text.as_str()).collect();
+            assert_eq!(text.replace('\n', ""), "灯台まで行く");
+        }
     }
 }

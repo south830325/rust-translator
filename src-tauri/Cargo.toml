@@ -47,6 +47,7 @@ windows = { version = "0.61", features = [
   "Media_Ocr",
   "Media_SpeechSynthesis",
   "Storage_Streams",
+  "Win32_System_WinRT",
 ] }
 
 # 正式版（cargo tauri build）的最佳化：執行檔更小、執行更快
