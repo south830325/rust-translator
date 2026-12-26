@@ -764,6 +764,60 @@ pub async fn offline_plan(
     })
 }
 
+/// 已下載的模型裡有新版的：(路線檔案, 引擎紀錄, 附件網址)。沒有新版時路線是空的
+async fn outdated(
+    app: &AppHandle,
+    state: &OfflineState,
+) -> Result<(Vec<PairFiles>, Record, String), String> {
+    let (models, wasms, base) = catalog(state).await?;
+    let wasm = select_wasm(&wasms).ok_or("找不到可用的離線翻譯引擎版本")?;
+    let root = root(app)?;
+    let route = offline_list(app.clone())?
+        .iter()
+        .filter_map(|m| {
+            // 「zh-Hans-en」也要拆對：英文一定在其中一邊
+            let (s, t) = m
+                .key
+                .strip_suffix("-en")
+                .map(|s| (s, "en"))
+                .or_else(|| m.key.strip_prefix("en-").map(|t| ("en", t)))?;
+            select_pair(&models, s, t)
+        })
+        .filter(|p| !installed(&root.join(&p.key), &p.version))
+        .collect();
+    Ok((route, wasm, base))
+}
+
+/// 已下載的模型和引擎有沒有新版；回傳要下載的位元組（0 = 都是最新）
+#[tauri::command]
+pub async fn offline_updates(
+    app: AppHandle,
+    state: State<'_, OfflineState>,
+) -> Result<u64, String> {
+    let engine = root(&app)?.join("engine");
+    if !engine.join("meta.json").is_file() {
+        return Ok(0);
+    }
+    let (route, wasm, _) = outdated(&app, &state).await?;
+    let mut bytes: u64 = route.iter().map(PairFiles::bytes).sum();
+    if !installed(&engine, &wasm.version) {
+        bytes += wasm.attachment.as_ref().map_or(0, |a| a.size);
+    }
+    Ok(bytes)
+}
+
+/// 下載新版模型和引擎（使用者按「更新」才會執行）
+#[tauri::command]
+pub async fn offline_update(app: AppHandle, state: State<'_, OfflineState>) -> Result<(), String> {
+    let (route, wasm, base) = outdated(&app, &state).await?;
+    ensure(&app, &state, &route, &wasm, &base).await?;
+    // 記憶體裡的舊模型丟掉，下次翻譯載入新的；引擎本身重開程式後換成新版
+    for p in &route {
+        let _ = app.emit_to("engine", "offline-unload", p.key.clone());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

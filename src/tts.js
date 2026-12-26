@@ -73,7 +73,7 @@
           a.onpause = resolve; // 被 stop() 中斷
           a.onerror = () => reject("播放語音失敗");
           a.play().catch(reject);
-        });
+        }).finally(() => { if (audio === a) audio = null; }); // 念完了：speaking() 才會是 false
         return;
       } catch (e) {
         if (!String(e).includes("瀏覽器內建語音")) throw e; // 真正的錯誤（例如沒有這個語言的語音）

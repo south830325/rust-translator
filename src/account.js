@@ -153,6 +153,15 @@
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   };
+  // 別人的設定檔可能帶插件：先停用並標記，使用者在插件管理確認權限後才會執行
+  function holdPlugins(data) {
+    let list = [];
+    try { list = JSON.parse(data.plugins || "[]"); } catch (e) { /* 損毀就當作沒有 */ }
+    if (!Array.isArray(list)) list = [];
+    list = list.filter((p) => p && typeof p === "object").map((p) => ({ ...p, enabled: false, untrusted: true }));
+    data.plugins = JSON.stringify(list);
+    return list.length;
+  }
   $("profImport").onclick = () => {
     window.Dock.setHoldOpen(true);
     addEventListener("focus", () => setTimeout(() => window.Dock.setHoldOpen(false), 300), { once: true });
@@ -168,10 +177,11 @@
       if (j.app !== "mask-translator" || j.kind !== "profile" || typeof j.data !== "object") throw 0;
       const data = Object.fromEntries(Object.entries(j.data).filter(([k, v]) => isProfileKey(k) && typeof v === "string"));
       if (profiles.list.length >= 20) throw "最多 20 組設定檔";
+      const held = holdPlugins(data);
       profiles.list.push({ id: newId(), name: String(j.name || "匯入的設定檔").slice(0, 24), data });
       saveProfiles();
       renderProfiles();
-      window.Dock.toast(`已匯入「${j.name}」，點一下就能切換`);
+      window.Dock.toast(`已匯入「${j.name}」，點一下就能切換${held ? `。裡面的 ${held} 個插件先停用，要到「插件」確認權限後才會執行` : ""}`);
     } catch (err) {
       window.Dock.toast(typeof err === "string" ? err : "這不是 Mask Translator 的設定檔", true);
     }
@@ -286,6 +296,15 @@
     try { return JSON.parse(localStorage.getItem("settings") || "{}").configs || {}; } catch (e) { return {}; }
   };
 
+  // 金鑰在認證管理員裡：上傳前才取出來（馬上用同步密碼加密）
+  async function configsWithKeys() {
+    const configs = currentConfigs();
+    const keys = await invoke("secrets_export");
+    for (const [id, k] of Object.entries(keys)) configs[id] = { ...configs[id], ...k };
+    for (const c of Object.values(configs)) delete c.saved;
+    return configs;
+  }
+
   async function upload() {
     const withKeys = $("syncKeys").checked;
     const pass = $("syncPass").value;
@@ -297,7 +316,7 @@
         app: "mask-translator", kind: "sync", version: 1, updatedAt: new Date().toISOString(),
         active: profiles.active,
         profiles: profiles.list.map((p) => ({ id: p.id, name: p.name, data: p.data })),
-        keys: withKeys ? await encrypt(currentConfigs(), pass) : null,
+        keys: withKeys ? await encrypt(await configsWithKeys(), pass) : null,
       };
       activeProfile().data = null;
       await invoke("cloud_upload", { provider: account.provider, custom: customFor(account.provider), data: JSON.stringify(bundle) });
@@ -338,7 +357,13 @@
           const configs = await decrypt(b.keys, pass).catch((e) => { keyMsg = "（" + e + "）"; return null; });
           if (configs) {
             const s = JSON.parse(localStorage.getItem("settings") || "{}");
-            s.configs = configs;
+            // 以雲端的為準；雲端沒有的引擎保留本機的
+            const mine = s.configs || {};
+            for (const [id, c] of Object.entries(configs)) {
+              const saved = (mine[id]?.saved || []).filter((k) => !c[k]);
+              mine[id] = saved.length ? { ...c, saved } : c;
+            }
+            s.configs = mine; // 主視窗重新載入時會把金鑰搬進認證管理員
             localStorage.setItem("settings", JSON.stringify(s));
           }
         }

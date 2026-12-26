@@ -52,8 +52,13 @@ function renderSettings() {
   for (const f of eng.fields) {
     const label = document.createElement("label");
     label.innerHTML = `<span>${f.label}${f.required ? ' <span class="req">*</span>' : ""}</span>`;
+    if (f.secret) {
+      label.appendChild(secretField(eng.id, f, cfg));
+      fieldsBox.appendChild(label);
+      continue;
+    }
     const inp = document.createElement("input");
-    inp.type = f.secret ? "password" : "text";
+    inp.type = "text";
     inp.placeholder = f.placeholder;
     inp.value = cfg[f.key] ?? "";
     inp.autocomplete = "off";
@@ -67,11 +72,75 @@ function renderSettings() {
   }
 }
 
+// ---------- 金鑰：存在 Windows 認證管理員（Rust：secrets.rs），localStorage 只記「有存」----------
+// cfg.saved = ["apiKey", …]；認證管理員不能用時才退回存在 cfg[key]
+const hasValue = (cfg, key) => !!(cfg[key] ?? "").trim() || !!cfg.saved?.includes(key);
+let secretQueue = Promise.resolve(); // 依序寫入；翻譯前會等它寫完
+function putSecret(engine, key, value) {
+  secretQueue = secretQueue.then(async () => {
+    const cfg = configOf(engine);
+    const rest = (cfg.saved ?? []).filter((k) => k !== key);
+    try {
+      await invoke("secret_set", { engine, field: key, value });
+      delete cfg[key];
+      cfg.saved = value.trim() ? [...rest, key] : rest;
+    } catch (err) {
+      cfg[key] = value;
+      cfg.saved = rest;
+      window.ErrLog?.warn(`金鑰改存在本機設定：${err}`);
+    }
+    if (!cfg.saved.length) delete cfg.saved;
+    save();
+  });
+  return secretQueue;
+}
+function secretField(engine, f, cfg) {
+  const row = document.createElement("div");
+  row.className = "key-row";
+  const inp = document.createElement("input");
+  inp.type = "password";
+  inp.autocomplete = "off";
+  inp.spellcheck = false;
+  const clear = document.createElement("button");
+  clear.type = "button";
+  clear.textContent = "清除";
+  const show = () => {
+    const kept = !!cfg.saved?.includes(f.key);
+    inp.placeholder = kept ? "已安全儲存，輸入新的會取代" : f.placeholder;
+    clear.hidden = !kept;
+  };
+  inp.value = cfg[f.key] ?? "";
+  inp.addEventListener("change", async () => {
+    if (!inp.value.trim() && cfg.saved?.includes(f.key)) return; // 沒輸入新的：保留原本的
+    await putSecret(engine, f.key, inp.value);
+    if (cfg.saved?.includes(f.key)) inp.value = "";
+    show();
+  });
+  clear.addEventListener("click", async () => {
+    await putSecret(engine, f.key, "");
+    inp.value = "";
+    show();
+  });
+  show();
+  row.append(inp, clear);
+  return row;
+}
+// 舊版存在 localStorage 的金鑰（或從雲端下載回來的）搬到認證管理員
+async function migrateSecrets() {
+  for (const e of engines) {
+    for (const f of e.fields.filter((x) => x.secret)) {
+      const v = store.configs[e.id]?.[f.key];
+      if (v?.trim()) await putSecret(e.id, f.key, v);
+    }
+  }
+}
+
 // ---------- 離線翻譯：需要的模型、已下載的語言、下載進度 ----------
 const mb = (b) => (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + " MB";
 async function renderOffline() {
   fieldsBox.innerHTML = `<div class="offline">
       <div id="offPlan" class="off-plan">讀取中…</div>
+      <div id="offUpdate"></div>
       <div class="off-title">已下載</div>
       <div id="offList" class="off-list"></div>
     </div>`;
@@ -83,6 +152,7 @@ async function renderOffline() {
     box.innerHTML = `<div class="muted">還沒有下載任何語言</div>`;
     return;
   }
+  checkOfflineUpdate();
   const total = list.reduce((s, m) => s + m.bytes, 0);
   box.innerHTML = list.map((m) => `<div class="off-row"><span>${m.label}</span><span class="muted">${mb(m.bytes)}</span>
       <button class="off-del" data-key="${m.key}" title="刪除（之後用到會再下載）">刪除</button></div>`).join("")
@@ -94,6 +164,24 @@ async function renderOffline() {
       renderOffline();
     };
   }
+}
+// 已下載的模型有新版時，顯示「更新」（不會自動下載）
+async function checkOfflineUpdate() {
+  const bytes = await invoke("offline_updates").catch(() => 0); // 沒有網路就不顯示
+  const box = $("offUpdate");
+  if (!box || !bytes) return;
+  box.innerHTML = `<div class="off-update"><span>離線語言有新版（${mb(bytes)}）</span><button>更新</button></div>`;
+  box.querySelector("button").onclick = async (e) => {
+    e.target.disabled = true;
+    try {
+      await invoke("offline_update");
+      renderOffline();
+      setStatus("離線語言已更新");
+    } catch (err) {
+      e.target.disabled = false;
+      setStatus(String(err), true);
+    }
+  };
 }
 async function refreshOfflinePlan() {
   const el = $("offPlan");
@@ -131,7 +219,7 @@ window.__TAURI__.event.listen("offline-progress", ({ payload: p }) => {
 function missingRequired() {
   const eng = currentEngine();
   const cfg = configOf(eng.id);
-  return eng.fields.filter((f) => f.required && !(cfg[f.key] ?? "").trim());
+  return eng.fields.filter((f) => f.required && !hasValue(cfg, f.key));
 }
 
 function toggleSettings(show = settings.hidden) {
@@ -146,8 +234,12 @@ function setStatus(msg, isError = false) {
   if (isError) window.ErrLog?.error(msg); // 記到錯誤記錄，回報問題時會附上
 }
 
+let translating = ""; // 進行中的內容；同樣的內容不重複送
+let translateSeq = 0; // 只採用最後一次的結果
 async function doTranslate() {
   if (!input.value.trim()) return;
+  if (fieldsBox.contains(document.activeElement)) document.activeElement.blur(); // 正在輸入的金鑰先存起來
+  await secretQueue;
 
   const missing = missingRequired();
   if (missing.length) {
@@ -156,6 +248,10 @@ async function doTranslate() {
     return;
   }
 
+  const job = JSON.stringify([input.value, source.value, target.value, engineSel.value]);
+  if (job === translating) return;
+  translating = job;
+  const seq = ++translateSeq;
   btn.disabled = true;
   setStatus("翻譯中…");
   try {
@@ -170,14 +266,18 @@ async function doTranslate() {
         style: activeStyle(),
       },
     });
+    if (seq !== translateSeq) return;
     output.value = res.text;
     scheduleJp();
     const detected = res.detectedSource ? `（偵測：${res.detectedSource}）` : "";
     setStatus(`完成 · ${res.engine}${detected}`);
   } catch (err) {
-    setStatus(String(err), true);
+    if (seq === translateSeq) setStatus(String(err), true);
   } finally {
-    btn.disabled = false;
+    if (seq === translateSeq) {
+      translating = "";
+      btn.disabled = false;
+    }
   }
 }
 
@@ -403,7 +503,7 @@ async function jpLookup(text, wordIndex = -1) {
     (h.reading ? `<span class="jp-read">【${E(h.reading)}】</span>` : "") +
     (h.common ? `<span class="jp-badge">常用</span>` : "") +
     (h.inflection ? `<span class="jp-infl">${E(h.matched)}：${E(h.inflection)}</span>` : "") +
-    `<button class="jp-say ghost" data-i="${i}" title="朗讀">🔊</button>` +
+    `<button class="jp-say ghost" data-i="${i}" title="朗讀" aria-label="朗讀">念</button>` +
     (h.forms.length ? `<div class="muted">其他寫法：${h.forms.map(E).join("、")}</div>` : "") +
     `<ol>${h.senses.map((s) => `<li>${s.pos ? `<span class="jp-pos">${E(s.pos)}</span>` : ""}${E(s.gloss)}</li>`).join("")}</ol></div>`,
   ).join("");
@@ -597,6 +697,7 @@ applyPin();
   engineSel.value = engines.some((e) => e.id === store.engine) ? store.engine : engines[0].id;
   if (store.source) source.value = store.source;
   if (store.target) target.value = store.target;
+  await migrateSecrets();
   renderSettings();
 
   const ocrEngines = await invoke("list_ocr_engines");

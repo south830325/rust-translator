@@ -2,6 +2,8 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
+  <!-- 插件的 iframe 用 srcdoc 載入；frame-src 'none' 讓它不能把自己轉到外部網址（繞過「連上網路」權限） -->
+  <meta http-equiv="Content-Security-Policy" content="frame-src 'none'" />
   <title>Dock</title>
   <link rel="stylesheet" href="dock.css" />
   <script src="skin.js"></script>
@@ -61,7 +63,7 @@
       </div>
     </div>
     <hr />
-    <button id="openReport" class="pbtn" style="width:100%">🐞 回報問題…</button>
+    <button id="openReport" class="pbtn" style="width:100%">回報問題…</button>
   </section>
 
   <!-- 回報問題 -->

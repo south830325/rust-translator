@@ -12,7 +12,7 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
 
 /// 前端可以設定的動作（其他字串一律拒絕）
-pub const ACTIONS: &[&str] = &["main", "clip", "edit", "lock", "toggle", "refresh"];
+pub const ACTIONS: &[&str] = &["main", "clip", "edit", "lock", "toggle", "refresh", "speak"];
 
 /// 快捷鍵 id → 動作
 #[derive(Default)]
@@ -142,5 +142,19 @@ mod tests {
             assert!(Shortcut::from_str(k).is_ok(), "{k}");
         }
         assert!(Shortcut::from_str("Ctrl+Alt").is_err());
+    }
+
+    #[test]
+    fn frontend_actions_are_all_known() {
+        let js = include_str!("../../src/keys.js");
+        let ids: Vec<&str> = js
+            .lines()
+            .filter(|l| l.contains("def: \""))
+            .filter_map(|l| l.split("id: \"").nth(1)?.split('"').next())
+            .collect();
+        assert_eq!(ids.len(), ACTIONS.len());
+        for id in ids {
+            assert!(ACTIONS.contains(&id), "{id}");
+        }
     }
 }

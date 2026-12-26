@@ -161,10 +161,10 @@ mod platform {
 
 // ---------- 辭典 ----------
 
-/// 官方下載點（EDRDG）；第一個失敗就試第二個
+/// 官方下載點（EDRDG，只用加密連線）；第一個失敗就試第二個
 const SOURCES: &[&str] = &[
+    "https://www.edrdg.org/pub/Nihongo/JMdict_e.gz",
     "https://ftp.edrdg.org/pub/Nihongo/JMdict_e.gz",
-    "http://ftp.edrdg.org/pub/Nihongo/JMdict_e.gz",
 ];
 const FILE: &str = "jmdict.tsv";
 

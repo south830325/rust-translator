@@ -76,7 +76,11 @@
       "icons/128x128@2x.png",
       "icons/icon.ico"
     ],
-    "windows": {},
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico"
+      }
+    },
     "resources": [
       "ocr/**/*"
     ]

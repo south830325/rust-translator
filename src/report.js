@@ -1,4 +1,4 @@
-// ---------- 回報問題（Dock 設定卡片 →「回報問題…」，或主視窗頁尾的 🐞）----------
+// ---------- 回報問題（Dock 設定卡片 →「回報問題…」，或主視窗頁尾）----------
 // 報告 = 使用者的描述 + 版本／系統 + 目前的設定摘要（不含金鑰）+ 最近的錯誤記錄。
 // Rust 端（report.rs）在送出／存檔前會再把金鑰、token、email、使用者名稱遮掉一次。
 (() => {
@@ -96,7 +96,7 @@
     setTimeout(() => $("rpWhat").focus(), 50);
   }
   $("openReport").onclick = open;
-  // 主視窗頁尾的 🐞
+  // 主視窗頁尾的「回報問題」
   TAURI?.event.listen("open-report", () => open());
 
   window.Report = { open };

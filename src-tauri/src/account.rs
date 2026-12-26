@@ -18,7 +18,7 @@ use std::{sync::Mutex, time::Duration};
 use tauri::State;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::TcpListener,
+    net::{TcpListener, TcpStream},
     time::{timeout, Instant},
 };
 
@@ -181,13 +181,16 @@ fn percent_decode(s: &str) -> String {
     while i < b.len() {
         match b[i] {
             b'+' => out.push(b' '),
-            b'%' if i + 2 < b.len() => match u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                Ok(v) => {
-                    out.push(v);
-                    i += 2;
+            b'%' => {
+                let hex = |k: usize| b.get(k).and_then(|c| (*c as char).to_digit(16));
+                match (hex(i + 1), hex(i + 2)) {
+                    (Some(h), Some(l)) => {
+                        out.push((h * 16 + l) as u8);
+                        i += 2;
+                    }
+                    _ => out.push(b'%'),
                 }
-                Err(_) => out.push(b'%'),
-            },
+            }
             c => out.push(c),
         }
         i += 1;
@@ -218,10 +221,7 @@ const PAGE_FAIL: &str = "<!doctype html><meta charset=utf-8><title>Mask Translat
 <h2>登入沒有完成</h2><p>請回到 Mask Translator 再試一次。</p></body>";
 
 /// 同時聽 IPv4 和（如果開得起來）同一個埠的 IPv6：瀏覽器把 localhost 解析成 ::1 時也收得到
-async fn accept_any(
-    v4: &TcpListener,
-    v6: Option<&TcpListener>,
-) -> std::io::Result<tokio::net::TcpStream> {
+async fn accept_any(v4: &TcpListener, v6: Option<&TcpListener>) -> std::io::Result<TcpStream> {
     match v6 {
         Some(v6) => tokio::select! {
             r = v4.accept() => r.map(|(s, _)| s),
@@ -231,22 +231,53 @@ async fn accept_any(
     }
 }
 
+/// 讀一條連線送來的要求；空連線、讀不到東西就回傳 None
+async fn read_request(mut sock: TcpStream) -> Option<(TcpStream, String)> {
+    let mut buf = Vec::new();
+    let mut part = [0u8; 4096];
+    let head = async {
+        // 要求可能分好幾次送到：讀到標頭結束為止
+        while buf.len() < 16 * 1024 && !buf.windows(4).any(|w| w == b"\r\n\r\n") {
+            match sock.read(&mut part).await {
+                Ok(0) | Err(_) => break,
+                Ok(n) => buf.extend_from_slice(&part[..n]),
+            }
+        }
+    };
+    timeout(Duration::from_secs(30), head).await.ok()?;
+    (!buf.is_empty()).then(|| (sock, String::from_utf8_lossy(&buf).into_owned()))
+}
+
 async fn wait_for_code(listener: TcpListener, state: &str) -> Result<String, String> {
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let v6 = TcpListener::bind(("::1", port)).await.ok();
     let deadline = Instant::now() + LOGIN_TIMEOUT;
+    // 瀏覽器常會先開一條不送資料的連線，所以每條連線各自讀，不互相等
+    let (tx, mut rx) = tokio::sync::mpsc::channel(8);
     loop {
         let left = deadline.saturating_duration_since(Instant::now());
-        let mut sock = timeout(left, accept_any(&listener, v6.as_ref()))
+        let next = async {
+            tokio::select! {
+                r = accept_any(&listener, v6.as_ref()) => r.map(Err),
+                Some(r) = rx.recv() => Ok(Ok(r)),
+            }
+        };
+        let (mut sock, req): (TcpStream, String) = match timeout(left, next)
             .await
             .map_err(|_| "登入逾時（5 分鐘），請再試一次".to_string())?
-            .map_err(|e| e.to_string())?;
-        let mut buf = vec![0u8; 8192];
-        let n = timeout(Duration::from_secs(10), sock.read(&mut buf))
-            .await
-            .map_err(|_| "瀏覽器沒有回應".to_string())?
-            .map_err(|e| e.to_string())?;
-        let req = String::from_utf8_lossy(&buf[..n]);
+            .map_err(|e| e.to_string())?
+        {
+            Ok(r) => r,
+            Err(sock) => {
+                let tx = tx.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Some(r) = read_request(sock).await {
+                        let _ = tx.send(r).await;
+                    }
+                });
+                continue;
+            }
+        };
         let Some((path, params)) = req.lines().next().and_then(parse_request_line) else {
             continue;
         };
@@ -717,7 +748,6 @@ mod tests {
             let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
             let port = listener.local_addr().unwrap().port();
             let browser = tauri::async_runtime::spawn(async move {
-                use tokio::net::TcpStream;
                 // 瀏覽器常常先要 favicon
                 let mut s = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
                 s.write_all(b"GET /favicon.ico HTTP/1.1\r\n\r\n")
@@ -758,6 +788,31 @@ mod tests {
                 let err = wait_for_code(listener, "good").await.unwrap_err();
                 assert!(err.contains(want), "{err}");
             }
+        });
+    }
+
+    #[test]
+    fn percent_decode_survives_odd_input() {
+        assert_eq!(percent_decode("a%2Fb+c"), "a/b c");
+        assert_eq!(percent_decode("%中a%2"), "%中a%2");
+    }
+
+    #[test]
+    fn idle_connection_does_not_block_login() {
+        tauri::async_runtime::block_on(async {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            tauri::async_runtime::spawn(async move {
+                let _idle = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                let mut s = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+                s.write_all(b"GET /?state=good&co").await.unwrap(); // 分兩次送
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                s.write_all(b"de=abc HTTP/1.1\r\n\r\n").await.unwrap();
+                tokio::time::sleep(Duration::from_secs(5)).await;
+            });
+            let code = timeout(Duration::from_secs(3), wait_for_code(listener, "good")).await;
+            assert_eq!(code.unwrap().unwrap(), "abc");
         });
     }
 }

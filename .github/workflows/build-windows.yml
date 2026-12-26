@@ -38,6 +38,14 @@ jobs:
         shell: pwsh
         run: ./scripts/fetch-ocr.ps1
 
+      - name: 檢查日文辭典下載網址（只提醒，不影響編譯）
+        shell: bash
+        continue-on-error: true
+        run: |
+          for h in www ftp; do
+            curl -sSIL --max-time 30 "https://$h.edrdg.org/pub/Nihongo/JMdict_e.gz" | grep -iE '^(HTTP|content-length|location)' || echo "$h 失敗"
+          done
+
       - name: 編譯並打包
         working-directory: src-tauri
         run: cargo tauri build

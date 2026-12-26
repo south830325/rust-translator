@@ -32,6 +32,16 @@ impl OpenAi {
             style,
         })
     }
+
+    async fn post(&self, body: &serde_json::Value) -> Result<reqwest::Response, TranslateError> {
+        let mut req = http()
+            .post(format!("{}/chat/completions", self.base_url))
+            .json(body);
+        if let Some(key) = &self.api_key {
+            req = req.bearer_auth(key);
+        }
+        Ok(req.send().await?)
+    }
 }
 
 /// AI 翻譯共用的系統指示（OpenAI 相容、Gemini 都用這個）；
@@ -108,21 +118,24 @@ impl Translator for OpenAi {
     ) -> Result<TranslateResult, TranslateError> {
         let (system, styled) = system_prompt(text, source, target, self.style.as_ref());
 
-        let mut req = http()
-            .post(format!("{}/chat/completions", self.base_url))
-            .json(&json!({
-                "model": self.model,
-                "temperature": 0.2,
-                "messages": [
-                    { "role": "system", "content": system },
-                    { "role": "user", "content": text }
-                ]
-            }));
-        if let Some(key) = &self.api_key {
-            req = req.bearer_auth(key);
+        let mut body = json!({
+            "model": self.model,
+            "temperature": 0.2,
+            "messages": [
+                { "role": "system", "content": system },
+                { "role": "user", "content": text }
+            ]
+        });
+        let mut res = self.post(&body).await?;
+        if res.status().as_u16() == 400 {
+            let err = api_error(res).await;
+            if !err.to_string().contains("temperature") {
+                return Err(err);
+            }
+            // 有些模型不接受 temperature：拿掉再試一次
+            body.as_object_mut().map(|b| b.remove("temperature"));
+            res = self.post(&body).await?;
         }
-
-        let res = req.send().await?;
         if !res.status().is_success() {
             return Err(api_error(res).await);
         }

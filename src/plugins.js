@@ -90,7 +90,13 @@
   function load() {
     try { return JSON.parse(localStorage.getItem(STORE_KEY) || "[]"); } catch (e) { return []; }
   }
-  let plugins = load(); // { id, name, version, description, icon, color, permissions, panel, code, enabled, pinned }
+  // 匯入的設定檔裡的插件（untrusted）：使用者確認權限之前一律不執行
+  let plugins = load().filter((p) => p && typeof p.code === "string" && /^[a-z0-9][a-z0-9-]{1,39}$/.test(p.id)).map((p) => ({
+    ...p,
+    permissions: (Array.isArray(p.permissions) ? p.permissions : []).filter((k) => Object.hasOwn(PERMS, k)),
+    color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : "#0ea5e9",
+    enabled: !!p.enabled && !p.untrusted,
+  })); // { id, name, version, description, icon, color, permissions, panel, code, enabled, pinned }
   const save = () => localStorage.setItem(STORE_KEY, JSON.stringify(plugins));
   const find = (id) => plugins.find((p) => p.id === id);
 
@@ -473,7 +479,7 @@
   function install(meta, code) {
     const old = find(meta.id);
     stop(meta.id);
-    const p = { ...meta, code, enabled: old ? old.enabled : true, pinned: old ? old.pinned : false };
+    const p = { ...meta, code, enabled: old && !old.untrusted ? old.enabled : true, pinned: old ? old.pinned : false };
     plugins = old ? plugins.map((x) => (x.id === p.id ? p : x)) : [...plugins, p];
     save();
     if (!p.permissions.includes("style")) clearStyleOf(p.id); // 新版本不再要求風格權限
@@ -508,7 +514,7 @@
           <div class="plug-actions">
             <button class="pbtn small primary" data-act="open" ${p.enabled ? "" : "disabled"}>${p.panel ? "開啟" : "執行"}</button>
             <button class="pbtn small" data-act="pin" ${!p.pinned && pinnedCount >= MAX_PINNED ? "disabled" : ""}>${p.pinned ? "取消釘選" : "釘到 Dock"}</button>
-            <button class="pbtn small" data-act="toggle">${p.enabled ? "停用" : "啟用"}</button>
+            <button class="pbtn small" data-act="toggle">${p.enabled ? "停用" : p.untrusted ? "檢查並啟用" : "啟用"}</button>
             <button class="pbtn small ${removeArmed === p.id ? "danger" : ""}" data-act="remove">${removeArmed === p.id ? "再按一次移除" : "移除"}</button>
           </div>
           ${running.get(p.id)?.error ? `<div class="plug-err">⚠ ${esc(running.get(p.id).error)}</div>` : ""}
@@ -534,6 +540,7 @@
     if (act === "pin") {
       p.pinned = !p.pinned;
     } else if (act === "toggle") {
+      if (p.untrusted) return beginInstall(p.code); // 匯入的插件：先顯示權限讓使用者確認
       p.enabled = !p.enabled;
       if (p.enabled) start(p); else { stop(id); clearStyleOf(id); clearSkinOf(id); }
     } else if (act === "remove") {

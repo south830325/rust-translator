@@ -10,14 +10,14 @@
 </head>
 <body>
   <header>
-    <h1>🦀 Mask Translator</h1>
+    <h1><img class="logo" src="logo.svg" alt="" />Mask Translator</h1>
     <div class="engine">
       <label for="engine" class="muted">翻譯引擎</label>
       <select id="engine"></select>
-      <button id="settingsBtn" title="引擎設定">⚙</button>
-      <button id="ttsBtn" title="朗讀設定：語音、語速、音量">🔊</button>
-      <button id="jpBtn" title="日文查詞和假名注音">📖</button>
-      <button id="pinBtn" class="active" title="視窗永遠在最上層，不會被其他程式蓋住（再按一次取消）">📌 置頂</button>
+      <button id="settingsBtn" title="引擎設定" aria-label="引擎設定"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
+      <button id="ttsBtn" title="朗讀設定：語音、語速、音量" aria-label="朗讀設定"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500l4.500 4v-13l-4.500 4zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></svg></button>
+      <button id="jpBtn" title="日文查詞和假名注音" aria-label="日文查詞和假名注音"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.500C10 5 7 4.500 4 5v13c3-.5 6 0 8 1.500 2-1.500 5-2 8-1.500V5c-3-.5-6 0-8 1.500zM12 6.500v13"/></svg></button>
+      <button id="pinBtn" class="active" title="視窗永遠在最上層，不會被其他程式蓋住（再按一次取消）"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 3.500 3.500h-11L10 10zM12 13.500V20"/></svg>置頂</button>
     </div>
   </header>
 
@@ -51,7 +51,7 @@
   </section>
 
   <div class="langbar">
-    <select id="source">
+    <select id="source" aria-label="來源語言">
       <option value="auto">自動偵測</option>
       <option value="en">英文</option>
       <option value="zh-TW">繁體中文</option>
@@ -62,8 +62,8 @@
       <option value="de">德文</option>
       <option value="es">西班牙文</option>
     </select>
-    <button id="swap" title="交換語言">⇄</button>
-    <select id="target">
+    <button id="swap" title="交換語言" aria-label="交換語言"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/></svg></button>
+    <select id="target" aria-label="目標語言">
       <option value="zh-TW" selected>繁體中文</option>
       <option value="zh-CN">簡體中文</option>
       <option value="en">英文</option>
@@ -73,23 +73,24 @@
       <option value="de">德文</option>
       <option value="es">西班牙文</option>
     </select>
+    <button id="translate">翻譯</button>
   </div>
 
   <main>
     <div class="input-wrap">
       <textarea id="input" placeholder="輸入要翻譯的文字…（Ctrl/⌘ + Enter 翻譯）"></textarea>
-      <button id="speakIn" class="ghost" title="朗讀原文（再按一次停止）">🔊</button>
+      <button id="speakIn" class="ghost" title="朗讀原文（再按一次停止）" aria-label="朗讀原文"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500l4.500 4v-13l-4.500 4zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></svg></button>
     </div>
     <div class="output-wrap">
       <textarea id="output" readonly placeholder="翻譯結果"></textarea>
-      <button id="speakOut" class="ghost" title="朗讀譯文（再按一次停止）">🔊</button>
-      <button id="copy" class="ghost">複製</button>
+      <button id="speakOut" class="ghost" title="朗讀譯文（再按一次停止）" aria-label="朗讀譯文"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500l4.500 4v-13l-4.500 4zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></svg></button>
+      <button id="copy" class="ghost"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V4h11v1"/></svg>複製</button>
     </div>
   </main>
 
   <!-- 工作區域遮罩控制 -->
   <section id="workbar">
-    <span class="wb-title">▦ 工作區域</span>
+    <span class="wb-title">工作區域</span>
     <span id="wbCount" class="muted">0 / 20</span>
     <span id="wbMode" class="pill">隱藏</span>
     <span class="spacer"></span>
@@ -114,8 +115,7 @@
     <span id="status">就緒</span>
     <span id="styleBadge" class="style-badge" hidden></span>
     <span id="build" class="build"></span>
-    <button id="reportBtn" class="report-btn" title="回報問題（會自動附上版本和最近的錯誤，金鑰會先移除）">🐞 回報問題</button>
-    <button id="translate">翻譯</button>
+    <button id="reportBtn" class="report-btn" title="回報問題（會自動附上版本和最近的錯誤，金鑰會先移除）">回報問題</button>
   </footer>
 
   <script src="tts.js"></script>

@@ -140,24 +140,34 @@ fn redact_word(w: &str) -> String {
     }
 }
 
-/// C:\Users\王小明\... → C:\Users\[使用者]\...（路徑裡的使用者名稱）
+/// C:\Users\王小明\... → C:\Users\[使用者]\...（路徑裡的使用者名稱，名稱可以有空格）
 fn redact_user_dir(s: &str) -> String {
-    let mut out = s.to_string();
-    for marker in ["\\Users\\", "/Users/", "/home/"] {
-        let mut from = 0;
-        while let Some(pos) = out[from..].find(marker) {
-            let start = from + pos + marker.len();
-            let end = out[start..]
-                .find(['\\', '/', ' ', '"', '\''])
-                .map(|e| start + e)
-                .unwrap_or(out.len());
-            if end > start {
-                out.replace_range(start..end, "[使用者]");
-            }
-            from = start + "[使用者]".len().min(out.len() - start);
+    const NAME: &str = "[使用者]";
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    loop {
+        let next = ["\\Users\\", "/Users/", "/home/"]
+            .iter()
+            .filter_map(|m| rest.find(m).map(|p| p + m.len()))
+            .min();
+        let Some(start) = next else {
+            out.push_str(rest);
+            return out;
+        };
+        out.push_str(&rest[..start]);
+        rest = &rest[start..];
+        // 名稱到下一個路徑分隔符號為止；後面沒有路徑時到空白或引號為止
+        let line = rest.find(['\n', '"', '⏎']).unwrap_or(rest.len());
+        let end = rest[..line]
+            .find(['\\', '/'])
+            .filter(|&e| rest[..e].chars().count() <= 64)
+            .or_else(|| rest[..line].find([' ', '\'']))
+            .unwrap_or(line);
+        if end > 0 {
+            out.push_str(NAME);
         }
+        rest = &rest[end..];
     }
-    out
 }
 
 // ---------- 指令 ----------
@@ -318,5 +328,18 @@ mod tests {
         let t = now();
         assert_eq!(t.len(), 19);
         assert!(t.starts_with("20"));
+    }
+
+    #[test]
+    fn redacts_names_with_spaces_and_survives_any_text() {
+        assert_eq!(
+            redact("C:\\Users\\John Smith\\AppData\\x"),
+            "C:\\Users\\[使用者]\\AppData\\x"
+        );
+        assert_eq!(redact("/home/ann"), "/home/[使用者]");
+        // 以前這種文字會讓程式當掉
+        redact("/home/ 中文字中文字中文字");
+        redact("/Users/");
+        redact("/home//Users/中/home/文");
     }
 }

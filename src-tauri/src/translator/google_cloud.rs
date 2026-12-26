@@ -58,7 +58,7 @@ impl Translator for GoogleCloud {
 
         let resp: Resp = http()
             .post("https://translation.googleapis.com/language/translate/v2")
-            .query(&[("key", self.api_key.as_str())])
+            .header("x-goog-api-key", &self.api_key) // 不放在網址裡，才不會出現在記錄
             .json(&body)
             .send()
             .await?

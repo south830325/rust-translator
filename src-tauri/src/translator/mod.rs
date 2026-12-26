@@ -32,13 +32,20 @@ use std::{sync::OnceLock, time::Duration};
 #[derive(Debug, thiserror::Error)]
 pub enum TranslateError {
     #[error("網路錯誤：{0}")]
-    Http(#[from] reqwest::Error),
+    Http(reqwest::Error),
     #[error("翻譯服務回應錯誤：{0}")]
     Api(String),
     #[error("設定不完整：{0}")]
     Config(String),
     #[error("不支援的翻譯引擎：{0}")]
     UnknownEngine(String),
+}
+
+/// 網路錯誤的訊息不帶網址：網址裡可能有金鑰或要翻譯的文字
+impl From<reqwest::Error> for TranslateError {
+    fn from(e: reqwest::Error) -> Self {
+        Self::Http(e.without_url())
+    }
 }
 
 /// 回傳給前端的結果
@@ -249,7 +256,7 @@ pub fn registry() -> Vec<EngineInfo> {
         EngineInfo {
             id: "claude",
             name: "Claude（Anthropic）",
-            note: "Anthropic 的 AI 模型。到 console.anthropic.com 建立 API Key。模型留空會用 claude-haiku-5-5（快、便宜）；想要更好的品質可以填 claude-sonnet-5-5。俚語模式也會套用。",
+            note: "Anthropic 的 AI 模型。到 console.anthropic.com 建立 API Key。模型留空會用 claude-haiku-5-5（快、便宜）；想要更好的品質可以填 claude-sonnet-5-6。俚語模式也會套用。",
             fields: vec![
                 field("apiKey", "API Key", "sk-ant-...", true, true),
                 field("model", "模型", "留空 = claude-haiku-5-5", false, false),
@@ -419,5 +426,20 @@ mod tests {
             ..style()
         };
         assert!(only_terms.instructions("nothing relevant").is_none());
+    }
+
+    #[test]
+    fn network_errors_hide_the_url() {
+        let e = tauri::async_runtime::block_on(async {
+            reqwest::Client::new()
+                .get("https://127.0.0.1:1/x")
+                .query(&[("key", "SECRET")])
+                .send()
+                .await
+                .unwrap_err()
+        });
+        assert!(!super::TranslateError::from(e)
+            .to_string()
+            .contains("SECRET"));
     }
 }

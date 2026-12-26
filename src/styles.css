@@ -1,14 +1,17 @@
 :root {
-  --bg: #f6f7f9;
+  --bg: #eef1f6;
   --card: #ffffff;
-  --text: #1f2328;
-  --muted: #6b7280;
-  --border: #d9dde3;
-  --accent: #2563eb;
+  --text: #172033;
+  --muted: #5b6579;
+  --border: #d3d9e4;
+  --accent: #1d3fbb;      /* LOGO 的藍：實心按鈕 */
+  --accent-text: #1d3fbb; /* 同一個藍當文字、外框用（深色模式會變亮） */
+  --pin-bg: #fdf0b8; --pin-line: #e8c93a; --pin-text: #5a4500; /* LOGO 的黃 */
   font-family: system-ui, -apple-system, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #17191c; --card: #1f2226; --text: #e6e8eb; --muted: #9aa1aa; --border: #33373d; }
+  :root { color-scheme: dark; --bg: #151923; --card: #1e2430; --text: #e6e9f0; --muted: #9ba5b8; --border: #333c4d;
+    --accent: #3a5fe0; --accent-text: #8fa9ff; --pin-bg: #3f3510; --pin-line: #7d6a1f; --pin-text: #fbe38a; }
 }
 * { box-sizing: border-box; }
 body {
@@ -19,9 +22,9 @@ header { display: flex; justify-content: space-between; align-items: center; }
 h1 { font-size: 18px; margin: 0; }
 .engine { display: flex; gap: 8px; align-items: center; }
 .muted { color: var(--muted); font-size: 13px; }
-#settingsBtn.active { border-color: var(--accent); color: var(--accent); }
+#settingsBtn.active, #ttsBtn.active, #jpBtn.active { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-text); }
 #pinBtn { font-size: 13px; white-space: nowrap; }
-#pinBtn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+#pinBtn.active { background: var(--pin-bg); border-color: var(--pin-line); color: var(--pin-text); }
 #settings {
   background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;
 }
@@ -143,4 +146,59 @@ header { flex-wrap: wrap; gap: 8px; }
   .engine { width: 100%; justify-content: flex-start; }
   .engine select { flex: 1 1 100%; min-width: 0; }
   #workbar .spacer, #langbar .spacer { display: none; }
+}
+
+/* ---------- 外觀 ---------- */
+.ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: -4px; }
+h1 { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.logo { width: 30px; height: 30px; display: block; }
+:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
+.engine select, #pinBtn { height: 36px; font-size: 14px; }
+#settingsBtn, #ttsBtn, #jpBtn { width: 36px; height: 36px; padding: 0; border-color: transparent; background: none; }
+#pinBtn { display: flex; align-items: center; gap: 5px; font-size: 13px; }
+.langbar select { height: 40px; min-width: 0; }
+#swap { width: 40px; height: 40px; padding: 0; border-color: transparent; background: none; }
+#translate { height: 40px; padding: 0 28px; font-weight: 600; }
+#settingsBtn:hover, #ttsBtn:hover, #jpBtn:hover, #swap:hover, main button:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+#translate:hover, #wbEdit:hover { filter: brightness(1.12); }
+
+/* 面板開很多時整頁可以捲動，輸入框不會被壓扁 */
+body { height: auto; min-height: 100vh; }
+body > * { flex-shrink: 0; }
+input[type=range], input[type=checkbox] { accent-color: var(--accent); }
+
+/* 原文、譯文是同一塊的左右兩邊 */
+main { gap: 0; min-height: 150px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+main:focus-within { border-color: var(--accent-text); }
+main textarea { display: block; border: 0; border-radius: 0; outline: 0; background: none; font-size: 17px; padding: 16px 16px 48px; }
+.output-wrap { border-left: 1px solid var(--border); background: color-mix(in srgb, var(--bg) 40%, var(--card)); min-height: 0; }
+#speakIn, #speakOut, #copy { height: 32px; padding: 0 8px; border-color: transparent; background: none; color: var(--muted); }
+#speakOut { right: 78px; }
+#copy .ic { margin-right: 4px; }
+
+#workbar { border-color: transparent; background: color-mix(in srgb, var(--accent) 9%, var(--bg)); }
+#workbar button, #workbar select { border-color: transparent; min-height: 30px; }
+#wbEdit { background: var(--accent); color: #fff; }
+#langbar { border-color: transparent; background: none; padding: 0 12px; margin: 0; }
+.lchip { border: 0; padding: 0 2px; }
+.lchip.ok { background: none; color: #2f6b45; }
+#langInstall.subtle { border: 0; padding: 0; color: var(--muted); text-decoration: underline; }
+.report-btn { border: 0; text-decoration: underline; }
+
+/* 已存在認證管理員的金鑰 */
+.key-row { display: flex; gap: 6px; }
+.key-row input { flex: 1; min-width: 0; }
+.key-row button { white-space: nowrap; font-size: 12px; }
+.off-update { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+
+@media (prefers-color-scheme: dark) {
+  .lchip.ok { color: #86d3a0; }
+  .pill.edit { background: #22336b; color: #c3d0ff; border-color: #3d55a8; }
+  .pill.locked { background: #1c3d2a; color: #a5e0b9; border-color: #33694a; }
+}
+@media (max-width: 640px) {
+  .langbar { flex-wrap: wrap; }
+  .langbar select { flex: 1 1 0; }
+  #translate { flex: 1 1 100%; }
+  .output-wrap { border-left: 0; border-top: 1px solid var(--border); }
 }

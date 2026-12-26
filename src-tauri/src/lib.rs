@@ -5,6 +5,7 @@ mod ocr;
 mod offline;
 mod overlay;
 mod report;
+mod secrets;
 mod shortcuts;
 mod translator;
 mod tts;
@@ -66,8 +67,9 @@ async fn translate(
     if req.engine == "offline" {
         return offline::translate(&app, text, &req.source, &req.target).await;
     }
-    let engine =
-        translator::build(&req.engine, req.config, req.style).map_err(|e| e.to_string())?;
+    let mut config = req.config;
+    secrets::fill(&req.engine, &mut config); // 金鑰存在認證管理員，這裡才補上
+    let engine = translator::build(&req.engine, config, req.style).map_err(|e| e.to_string())?;
     engine
         .translate(text, &req.source, &req.target)
         .await
@@ -77,6 +79,10 @@ async fn translate(
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // 只允許開一份（要最先註冊）：再點一次圖示時，把已經在執行的主視窗叫出來
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            let _ = dock::main_show(app.clone());
+        }))
         // 剪貼簿（給 Dock 插件用；權限只開給 dock 視窗，見 capabilities/dock-plugins.json）
         .plugin(tauri_plugin_clipboard_manager::init())
         // 全域快捷鍵（按鍵設定由 Dock 傳進來，見 shortcuts.rs）
@@ -99,6 +105,10 @@ pub fn run() {
             offline::offline_list,
             offline::offline_delete,
             offline::offline_plan,
+            offline::offline_updates,
+            offline::offline_update,
+            secrets::secret_set,
+            secrets::secrets_export,
             report::report_log,
             report::report_info,
             report::report_redact,
@@ -148,6 +158,13 @@ pub fn run() {
             tauri::WindowEvent::CloseRequested { api, .. } if window.label() == "main" => {
                 api.prevent_close();
                 let _ = window.hide();
+            }
+            // 遮罩按 Alt+F4 = 隱藏；Dock 和離線引擎不能被關掉（關掉就要重開程式才會回來）
+            tauri::WindowEvent::CloseRequested { api, .. } => {
+                api.prevent_close();
+                if window.label() == "overlay" {
+                    let _ = overlay::overlay_hide(window.app_handle().clone());
+                }
             }
             // 點了主視窗或遮罩會讓它跑到最前面（可能蓋住 Dock），馬上把 Dock 拉回最上層
             tauri::WindowEvent::Focused(true) if matches!(window.label(), "overlay" | "main") => {
