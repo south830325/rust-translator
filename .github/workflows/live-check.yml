@@ -1,0 +1,24 @@
+# 在真的 Windows 上檢查需要網路或 Windows 功能的部分：辭典下載、假名注音、朗讀、金鑰儲存
+name: 真機檢查
+
+on:
+  push:
+    branches: [main]
+    paths: ["src-tauri/src/**", ".github/workflows/live-check.yml"]
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: 一般測試
+        working-directory: src-tauri
+        run: cargo test --lib
+      - name: 真機測試
+        working-directory: src-tauri
+        run: cargo test --lib -- --ignored live_ --nocapture --test-threads=1

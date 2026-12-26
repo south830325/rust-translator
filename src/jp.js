@@ -35,6 +35,6 @@
     status: () => invoke("dict_status"),
     install: () => invoke("dict_install"),
     remove: () => invoke("dict_delete"),
-    ATTRIBUTION: "辭典資料：JMdict © EDRDG（CC BY-SA 4.0）",
+    ATTRIBUTION: "辭典資料：JMdict © EDRDG（CC BY-SA 4.0），經 jmdict-simplified 轉檔",
   };
 })();

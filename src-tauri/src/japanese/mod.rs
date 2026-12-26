@@ -3,8 +3,8 @@
 pub mod deinflect;
 pub mod dict;
 
-use dict::{Dict, Hit};
-use serde::Serialize;
+use dict::{Dict, Entry, Hit};
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -161,11 +161,10 @@ mod platform {
 
 // ---------- 辭典 ----------
 
-/// 官方下載點（EDRDG，只用加密連線）；第一個失敗就試第二個
-const SOURCES: &[&str] = &[
-    "https://www.edrdg.org/pub/Nihongo/JMdict_e.gz",
-    "https://ftp.edrdg.org/pub/Nihongo/JMdict_e.gz",
-];
+/// 主要來源：jmdict-simplified 在 GitHub 發佈的 JMdict（每週更新，附 SHA-256）
+const RELEASE: &str = "https://api.github.com/repos/scriptin/jmdict-simplified/releases/latest";
+/// 備用：EDRDG 官方檔案（只用加密連線；有些網路連不上）
+const OFFICIAL: &str = "https://www.edrdg.org/pub/Nihongo/JMdict_e.gz";
 const FILE: &str = "jmdict.tsv";
 
 #[derive(Default)]
@@ -222,62 +221,126 @@ fn progress(app: &AppHandle, done: u64, total: u64, phase: &'static str, message
     );
 }
 
-async fn download(app: &AppHandle) -> Result<Vec<u8>, String> {
-    let mut last_err = String::new();
-    for url in SOURCES {
-        let res = crate::translator::http()
-            .get(*url)
-            .timeout(Duration::from_secs(900))
-            .send()
-            .await;
-        let mut res = match res {
-            Ok(r) if r.status().is_success() => r,
-            Ok(r) => {
-                last_err = format!("下載失敗（{}）", r.status());
-                continue;
-            }
-            Err(e) => {
-                last_err = format!("下載失敗：{e}");
-                continue;
-            }
-        };
-        let total = res.content_length().unwrap_or(0);
-        let mut buf = Vec::with_capacity(total as usize);
-        let mut last = 0u64;
-        while let Some(chunk) = res.chunk().await.map_err(|e| format!("下載中斷：{e}"))? {
-            buf.extend_from_slice(&chunk);
-            let now = buf.len() as u64;
-            if now - last > 256 * 1024 {
-                last = now;
-                progress(app, now, total, "download", "");
-            }
-        }
-        return Ok(buf);
+#[derive(Deserialize)]
+struct Release {
+    assets: Vec<Asset>,
+}
+#[derive(Deserialize)]
+struct Asset {
+    name: String,
+    browser_download_url: String,
+    /// "sha256:…"
+    digest: Option<String>,
+}
+
+/// 完整英文版：jmdict-eng-<版本>.json.tgz（不是 -common、-examples）
+fn pick_asset(assets: Vec<Asset>) -> Option<Asset> {
+    assets.into_iter().find(|a| {
+        a.name.ends_with(".tgz")
+            && a.name
+                .strip_prefix("jmdict-eng-")
+                .is_some_and(|r| r.starts_with(|c: char| c.is_ascii_digit()))
+    })
+}
+
+type OnProgress<'a> = &'a (dyn Fn(u64, u64) + Send + Sync);
+
+async fn fetch(url: &str, on: OnProgress<'_>) -> Result<Vec<u8>, String> {
+    let mut res = crate::translator::http()
+        .get(url)
+        .timeout(Duration::from_secs(900))
+        .send()
+        .await
+        .map_err(|e| format!("下載失敗：{e}"))?;
+    if !res.status().is_success() {
+        return Err(format!("下載失敗（{}）", res.status()));
     }
-    Err(last_err)
+    let total = res.content_length().unwrap_or(0);
+    let mut buf = Vec::new();
+    let mut last = 0u64;
+    while let Some(chunk) = res.chunk().await.map_err(|e| format!("下載中斷：{e}"))? {
+        buf.extend_from_slice(&chunk);
+        let now = buf.len() as u64;
+        if now - last > 256 * 1024 {
+            last = now;
+            on(now, total);
+        }
+    }
+    Ok(buf)
+}
+
+async fn from_github(on: OnProgress<'_>) -> Result<Vec<Entry>, String> {
+    let release: Release = crate::translator::http()
+        .get(RELEASE)
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| format!("無法讀取辭典版本：{e}"))?
+        .json()
+        .await
+        .map_err(|e| e.to_string())?;
+    let asset = pick_asset(release.assets).ok_or("找不到辭典檔案")?;
+    let data = fetch(&asset.browser_download_url, on).await?;
+    if let Some(want) = asset
+        .digest
+        .as_deref()
+        .and_then(|d| d.strip_prefix("sha256:"))
+    {
+        if crate::translator::sign::sha256_hex(&data) != want.to_lowercase() {
+            return Err("辭典檔案驗證失敗（SHA-256 不符），已丟棄".into());
+        }
+    }
+    on(0, 0);
+    tauri::async_runtime::spawn_blocking(move || {
+        let tar = crate::offline::decompress(data)?;
+        dict::parse_json(dict::tar_json(&tar).ok_or("辭典檔案格式不對")?)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+async fn from_official(on: OnProgress<'_>) -> Result<Vec<Entry>, String> {
+    let data = fetch(OFFICIAL, on).await?;
+    on(0, 0);
+    tauri::async_runtime::spawn_blocking(move || {
+        let xml = String::from_utf8(crate::offline::decompress(data)?)
+            .map_err(|_| "辭典檔案格式不對".to_string())?;
+        Ok(dict::parse_jmdict(&xml))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// 下載並解析辭典；on(已下載, 總大小)，(0, 0) = 下載完、正在建立
+async fn load_entries(on: OnProgress<'_>) -> Result<Vec<Entry>, String> {
+    let entries = match from_github(on).await {
+        Ok(e) => e,
+        Err(first) => from_official(on).await.map_err(|_| first)?,
+    };
+    if entries.len() < 10_000 {
+        return Err("辭典檔案不完整，請稍後再試".into());
+    }
+    Ok(entries)
 }
 
 async fn install(app: &AppHandle) -> Result<usize, String> {
-    let gz = download(app).await?;
-    progress(app, 0, 0, "build", "");
     let target = dir(app)?.join(FILE);
-    let (dict, tsv) =
-        tauri::async_runtime::spawn_blocking(move || -> Result<(Dict, String), String> {
-            let xml = crate::offline::decompress(gz)?;
-            let xml = String::from_utf8(xml).map_err(|_| "辭典檔案格式不對".to_string())?;
-            let entries = dict::parse_jmdict(&xml);
-            if entries.len() < 10_000 {
-                return Err("辭典檔案不完整，請稍後再試".into());
-            }
-            let tsv = dict::to_tsv(&entries);
-            Ok((Dict::new(entries), tsv))
-        })
-        .await
-        .map_err(|e| e.to_string())??;
-    // 先寫暫存檔再改名，避免寫到一半當掉留下壞檔
-    let tmp = target.with_extension("tmp");
-    std::fs::write(&tmp, tsv).map_err(|e| format!("儲存辭典失敗：{e}"))?;
-    std::fs::rename(&tmp, &target).map_err(|e| format!("儲存辭典失敗：{e}"))?;
+    let handle = app.clone();
+    let entries = load_entries(&move |done, total| {
+        let phase = if done == 0 { "build" } else { "download" };
+        progress(&handle, done, total, phase, "");
+    })
+    .await?;
+    let dict = tauri::async_runtime::spawn_blocking(move || -> Result<Dict, String> {
+        // 先寫暫存檔再改名，避免寫到一半當掉留下壞檔
+        let tmp = target.with_extension("tmp");
+        std::fs::write(&tmp, dict::to_tsv(&entries))
+            .and_then(|_| std::fs::rename(&tmp, &target))
+            .map_err(|e| format!("儲存辭典失敗：{e}"))?;
+        Ok(Dict::new(entries))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     let n = dict.len();
     *app.state::<DictState>().dict.lock().unwrap() = Some(Arc::new(dict));
     Ok(n)
@@ -377,5 +440,57 @@ mod tests {
         assert!(c.iter().all(|s| s.chars().count() <= 90));
         assert_eq!(c.concat(), text);
         assert_eq!(chunks("一行目\n二行目", 90), vec!["一行目\n", "二行目"]);
+    }
+
+    #[test]
+    fn picks_full_english_file() {
+        let a = |n: &str| Asset {
+            name: n.into(),
+            browser_download_url: String::new(),
+            digest: None,
+        };
+        let got = pick_asset(vec![
+            a("jmdict-all-3.6.1.json.tgz"),
+            a("jmdict-eng-3.6.1.json.zip"),
+            a("jmdict-eng-common-3.6.1.json.tgz"),
+            a("jmdict-eng-3.6.1.json.tgz"),
+        ]);
+        assert_eq!(got.unwrap().name, "jmdict-eng-3.6.1.json.tgz");
+    }
+
+    // live_*：真的連網路／用 Windows 功能，只在「真機檢查」流程執行
+    #[test]
+    #[ignore]
+    fn live_dictionary_download() {
+        let e = tauri::async_runtime::block_on(from_github(&|_, _| {})).unwrap();
+        println!("辭典 {} 個詞", e.len());
+        assert!(e.len() > 150_000);
+        let e = dict::from_tsv(&dict::to_tsv(&e));
+        let d = Dict::new(e);
+        for (text, word) in [
+            ("食べなかった", "食べる"),
+            ("勉強しました", "勉強"),
+            ("行っています", "行く"),
+            ("高くない", "高い"),
+        ] {
+            let h = d.lookup(text);
+            println!(
+                "{text} → {:?}",
+                h.first().map(|h| (&h.word, &h.reading, &h.inflection))
+            );
+            assert!(h.iter().any(|h| h.word == word), "{text}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore]
+    fn live_furigana() {
+        let w = tauri::async_runtime::block_on(jp_furigana("今日は日本語を勉強しました。".into()));
+        println!("{w:?}");
+        let w = w.unwrap();
+        let text: String = w.iter().map(|w| w.text.as_str()).collect();
+        assert_eq!(text, "今日は日本語を勉強しました。");
+        assert!(w.iter().flat_map(|w| &w.parts).any(|p| p.r == "べんきょう"));
     }
 }

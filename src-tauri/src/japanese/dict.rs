@@ -2,7 +2,7 @@
 //! 轉成精簡格式存在 app_data/dict/jmdict.tsv，之後完全離線查詢。
 
 use super::deinflect::{deinflect, pos_matches, ANY};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 /// 一個辭典條目
@@ -103,6 +103,93 @@ pub fn parse_jmdict(xml: &str) -> Vec<Entry> {
         }
     }
     out
+}
+
+// ---------- 解析 jmdict-simplified 的 JSON（同一份 JMdict，GitHub 上的轉檔）----------
+
+#[derive(Deserialize)]
+struct JsonDict {
+    words: Vec<JsonWord>,
+}
+#[derive(Deserialize)]
+struct JsonWord {
+    #[serde(default)]
+    kanji: Vec<JsonForm>,
+    #[serde(default)]
+    kana: Vec<JsonForm>,
+    #[serde(default)]
+    sense: Vec<JsonSense>,
+}
+#[derive(Deserialize)]
+struct JsonForm {
+    text: String,
+    #[serde(default)]
+    common: bool,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct JsonSense {
+    #[serde(default)]
+    part_of_speech: Vec<String>,
+    #[serde(default)]
+    gloss: Vec<JsonGloss>,
+}
+#[derive(Deserialize)]
+struct JsonGloss {
+    text: String,
+}
+
+pub fn parse_json(json: &[u8]) -> Result<Vec<Entry>, String> {
+    let d: JsonDict = serde_json::from_slice(json).map_err(|e| format!("辭典檔案格式不對：{e}"))?;
+    Ok(d.words
+        .into_iter()
+        .map(|w| {
+            let common = w.kanji.iter().chain(&w.kana).any(|f| f.common);
+            let mut last: Vec<String> = Vec::new();
+            let mut senses = Vec::new();
+            for s in w.sense {
+                if !s.part_of_speech.is_empty() {
+                    last = s.part_of_speech;
+                }
+                let gloss: Vec<String> = s.gloss.into_iter().map(|g| g.text).collect();
+                if !gloss.is_empty() {
+                    senses.push(Sense {
+                        pos: last.clone(),
+                        gloss,
+                    });
+                }
+            }
+            Entry {
+                kebs: w.kanji.into_iter().map(|f| f.text).collect(),
+                rebs: w.kana.into_iter().map(|f| f.text).collect(),
+                common,
+                senses,
+            }
+        })
+        .filter(|e| !e.rebs.is_empty() && !e.senses.is_empty())
+        .collect())
+}
+
+/// 從 tar 取出第一個 .json 檔的內容
+pub fn tar_json(tar: &[u8]) -> Option<&[u8]> {
+    let mut at = 0;
+    while let Some(head) = tar.get(at..at + 512) {
+        if head[0] == 0 {
+            return None; // 結尾
+        }
+        let field = |r: std::ops::Range<usize>| {
+            String::from_utf8_lossy(&head[r])
+                .trim_matches(['\0', ' '])
+                .to_string()
+        };
+        let size = usize::from_str_radix(&field(124..136), 8).ok()?;
+        let start = at + 512;
+        if matches!(head[156], 0 | b'0') && field(0..100).ends_with(".json") {
+            return tar.get(start..start.checked_add(size)?);
+        }
+        at = start.checked_add(size.div_ceil(512).checked_mul(512)?)?;
+    }
+    None
 }
 
 // ---------- 精簡格式（一行一個條目）----------
@@ -458,5 +545,33 @@ mod tests {
         // 沒有更長的對應時找最長的開頭
         assert_eq!(d.lookup("食パン")[0].word, "食");
         assert!(d.lookup("xyz").is_empty());
+    }
+
+    #[test]
+    fn json_inside_tar_gives_same_entries() {
+        let json = r#"{"version":"3","words":[{"id":"1358280",
+          "kanji":[{"common":true,"text":"食べる","tags":[]},{"common":false,"text":"喰べる","tags":[]}],
+          "kana":[{"common":true,"text":"たべる","tags":[],"appliesToKanji":["*"]}],
+          "sense":[{"partOfSpeech":["v1","vt"],"gloss":[{"lang":"eng","gender":null,"type":null,"text":"to eat"}]},
+                   {"partOfSpeech":[],"gloss":[{"lang":"eng","text":"to live on"}]}]}]}"#;
+        let file = |name: &str, kind: u8, body: &[u8]| {
+            let mut h = vec![0u8; 512];
+            h[..name.len()].copy_from_slice(name.as_bytes());
+            let size = format!("{:011o}", body.len());
+            h[124..135].copy_from_slice(size.as_bytes());
+            h[156] = kind;
+            h.extend_from_slice(body);
+            h.resize(512 + body.len().div_ceil(512) * 512, 0);
+            h
+        };
+        let mut tar = file("pax.json", b'x', b"11 path=a\n");
+        tar.extend(file("jmdict-eng.json", b'0', json.as_bytes()));
+        tar.resize(tar.len() + 1024, 0);
+        let e = parse_json(tar_json(&tar).unwrap()).unwrap();
+        assert_eq!(e[0].kebs, vec!["食べる", "喰べる"]);
+        assert!(e[0].common);
+        assert_eq!(e[0].senses[1].pos, vec!["v1", "vt"]);
+        assert!(tar_json(&tar[..600]).is_none());
+        assert_eq!(Dict::new(e).lookup("食べました")[0].word, "食べる");
     }
 }

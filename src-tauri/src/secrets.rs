@@ -136,4 +136,17 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    #[ignore]
+    fn live_credential_store() {
+        let set = |v: &str| secret_set("papago".into(), "apiSecret".into(), v.into());
+        set("測試-key").unwrap();
+        *CACHE.lock().unwrap() = None; // 不看記憶體，真的從系統讀
+        assert_eq!(load("engine:papago:apiSecret").as_deref(), Some("測試-key"));
+        assert_eq!(secrets_export()["papago"]["apiSecret"], "測試-key");
+        set("").unwrap();
+        *CACHE.lock().unwrap() = None;
+        assert_eq!(load("engine:papago:apiSecret"), None);
+    }
 }

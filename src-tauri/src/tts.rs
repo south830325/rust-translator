@@ -216,4 +216,14 @@ mod tests {
     fn clips_long_text() {
         assert_eq!(clip(&"字".repeat(5000)).chars().count(), MAX_CHARS);
     }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore]
+    fn live_speech() {
+        let v = platform::voices().unwrap();
+        println!("{v:?}");
+        let wav = platform::speak("Hello", "en", "", 1.0, 1.0).unwrap();
+        assert!(wav.starts_with(b"RIFF") && wav.len() > 5000);
+    }
 }
